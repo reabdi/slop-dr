@@ -1,0 +1,10 @@
+{
+  "kind": "stack",
+  "name": "go",
+  "source_globs": ["*.go"],
+  "suppressions": [
+    {"globs": ["*.go"], "name": "nolint", "regex": "//\\s*nolint\\b"},
+    {"globs": ["*_test.go"], "name": "test-skip-go", "observed": true, "regex": "\\b(t|b|tb)\\.Skip(f|Now)?\\("}
+  ],
+  "tools": ["golangci-lint", "go vet", "staticcheck", "go build"]
+}

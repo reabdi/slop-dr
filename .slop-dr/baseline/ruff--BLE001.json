@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "hooks/prose_nudge.py": 1
+  },
+  "rule": "BLE001",
+  "tool": "ruff",
+  "total": 1
+}

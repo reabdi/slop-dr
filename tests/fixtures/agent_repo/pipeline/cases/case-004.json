@@ -1,0 +1,12 @@
+{
+  "id": "case-004", "level": "agent", "agent": "extractor", "judge": "structural", "origin": "synthetic",
+  "pack_version": "2026.2", "tags": ["degraded_input"],
+  "fields": ["unit.serial", "inspections[0].date"],
+  "criteria": ["C1"],
+  "expected": {"C1": "not_met"},
+  "expected_evidence": {"C1": ["inspections[0].date"]},
+  "input": {
+    "unit": {"serial": "QX-1029-PUMP"},
+    "inspections": [{"date": "2O26-1?-0#  smudged"}]
+  }
+}

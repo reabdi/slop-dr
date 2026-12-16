@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_audit_layer3.py": 1
+  },
+  "rule": "PIE810",
+  "tool": "ruff",
+  "total": 1
+}

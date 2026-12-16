@@ -1,0 +1,8 @@
+{
+  "args": ["check", "in.toml"],
+  "files": {"in.toml": "name = \n"},
+  "env": {"NO_COLOR": "1"},
+  "exit": 1,
+  "stderr_contains": ["in.toml"],
+  "timeout": 30
+}

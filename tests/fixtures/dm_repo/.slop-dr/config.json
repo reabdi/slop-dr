@@ -1,0 +1,17 @@
+{
+  "components": [
+    {
+      "commands": {
+        "doctor": "python3 -c \"import store.models\"",
+        "verify": "python3 -m unittest discover -s store/tests"
+      },
+      "kind": "data-model",
+      "name": "store",
+      "paths": [
+        "store/**"
+      ],
+      "stack": "python"
+    }
+  ],
+  "version": 1
+}

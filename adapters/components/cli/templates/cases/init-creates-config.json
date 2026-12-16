@@ -1,0 +1,8 @@
+{
+  "args": ["init", "--name", "demo"],
+  "exit": 0,
+  "stdout": "expected/init-creates-config.out",
+  "stderr_text": "",
+  "creates": ["demo/config.toml"],
+  "normalize": [["\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z?", "<timestamp>"]]
+}

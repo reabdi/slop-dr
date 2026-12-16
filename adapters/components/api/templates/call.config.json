@@ -1,0 +1,4 @@
+{
+  "component": "{{component}}",
+  "baseUrl": "{{base url}}"
+}

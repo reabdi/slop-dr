@@ -1,0 +1,18 @@
+{
+  "paths": {
+    "adapters/stacks/generic/adapter.py": 1,
+    "adapters/stacks/python/adapter.py": 1,
+    "adapters/stacks/typescript/adapter.py": 1,
+    "slopdr/audit.py": 1,
+    "tests/test_audit_wave7.py": 1,
+    "tests/test_check.py": 1,
+    "tests/test_component_adapters.py": 1,
+    "tests/test_prove_tree.py": 1,
+    "tests/test_skills.py": 1,
+    "tests/test_ui_adapter.py": 1,
+    "tests/test_vendor.py": 1
+  },
+  "rule": "I001",
+  "tool": "ruff",
+  "total": 11
+}

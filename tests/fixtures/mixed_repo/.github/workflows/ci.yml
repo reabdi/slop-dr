@@ -1,0 +1,11 @@
+name: ci
+on: [push]
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: npm run lint
+        working-directory: web
+      - run: make lint
+        working-directory: svc

@@ -1,0 +1,5 @@
+{
+  "kind": "component",
+  "map_headings": ["What it checks", "How to trigger it", "Driving it", "What usually goes wrong"],
+  "name": "agent-pipeline"
+}

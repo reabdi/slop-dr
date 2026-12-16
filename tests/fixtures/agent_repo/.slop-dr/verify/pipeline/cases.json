@@ -1,0 +1,115 @@
+{
+  "cases": [
+    {
+      "agent": null,
+      "expected": {
+        "C1": "met",
+        "C2": "met"
+      },
+      "expected_evidence": {
+        "C1": [
+          "inspections[0].date"
+        ],
+        "C2": [
+          "inspections[0].reading"
+        ]
+      },
+      "fields": [
+        "unit.serial",
+        "inspections[0].date",
+        "inspections[0].reading"
+      ],
+      "id": "case-001",
+      "judge": "structural",
+      "level": "pipeline",
+      "origin": "synthetic",
+      "pack_version": "2026.2",
+      "tags": []
+    },
+    {
+      "agent": null,
+      "expected": {
+        "C1": "not_met",
+        "C2": "not_met"
+      },
+      "fields": [
+        "unit.serial"
+      ],
+      "id": "case-002",
+      "judge": "structural",
+      "level": "pipeline",
+      "origin": "synthetic",
+      "pack_version": "2026.2",
+      "tags": [
+        "missing_fields"
+      ]
+    },
+    {
+      "agent": null,
+      "expected": {
+        "C1": "met",
+        "C2": "not_met"
+      },
+      "expected_evidence": {
+        "C2": [
+          "inspections[0].reading",
+          "inspections[1].reading"
+        ]
+      },
+      "fields": [
+        "unit.serial",
+        "inspections[0].date",
+        "inspections[0].reading",
+        "inspections[1].date",
+        "inspections[1].reading"
+      ],
+      "id": "case-003",
+      "judge": "structural",
+      "level": "pipeline",
+      "origin": "synthetic",
+      "pack_version": "2026.2",
+      "tags": [
+        "contradictory"
+      ]
+    },
+    {
+      "agent": "extractor",
+      "criteria": [
+        "C1"
+      ],
+      "expected": {
+        "C1": "not_met"
+      },
+      "expected_evidence": {
+        "C1": [
+          "inspections[0].date"
+        ]
+      },
+      "fields": [
+        "unit.serial",
+        "inspections[0].date"
+      ],
+      "id": "case-004",
+      "judge": "structural",
+      "level": "agent",
+      "origin": "synthetic",
+      "pack_version": "2026.2",
+      "tags": [
+        "degraded_input"
+      ]
+    }
+  ],
+  "pack": {
+    "criteria": [
+      "C1",
+      "C2"
+    ],
+    "version": "2026.2"
+  },
+  "settings": {
+    "models": [
+      "example-model-2026-01-15"
+    ]
+  },
+  "version": 1
+}

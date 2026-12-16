@@ -1,0 +1,2 @@
+# Lint settings for Slop Doctor itself. The fixtures are deliberately bad repos, and .slop-dr/ is vendored.
+extend-exclude = ["tests/fixtures", ".slop-dr"]

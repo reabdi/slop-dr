@@ -1,0 +1,5 @@
+{
+  "name": "ts-fixture",
+  "private": true,
+  "scripts": {"lint": "eslint .", "typecheck": "tsc --noEmit"}
+}

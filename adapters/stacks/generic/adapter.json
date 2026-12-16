@@ -1,0 +1,17 @@
+{
+  "kind": "stack",
+  "name": "generic",
+  "source_globs": ["*"],
+  "suppressions": [
+    {"globs": ["*"], "name": "ast-grep-ignore", "regex": "ast-grep-ignore"},
+    {"globs": ["*.kt", "*.kts", "*.java"], "name": "suppress", "regex": "@Suppress(Warnings)?\\("},
+    {"globs": ["*.rs"], "name": "allow", "regex": "#!?\\[allow\\("},
+    {"globs": ["*.rs"], "name": "expect", "regex": "#!?\\[expect\\("},
+    {"globs": ["*.swift"], "name": "swiftlint-disable", "regex": "swiftlint:disable"},
+    {"globs": ["*.go"], "name": "nolint", "regex": "//\\s*nolint\\b"},
+    {"globs": ["*.sh", "*.bash"], "name": "shellcheck-disable", "regex": "#\\s*shellcheck\\s+disable"},
+    {"globs": ["*_test.go"], "name": "test-skip-go", "observed": true, "regex": "\\b(t|b|tb)\\.Skip(f|Now)?\\("},
+    {"globs": ["*.rs"], "name": "test-skip-rs", "observed": true, "regex": "#\\[ignore\\b"}
+  ],
+  "tools": ["ast-grep"]
+}

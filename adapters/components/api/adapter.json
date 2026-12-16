@@ -1,0 +1,5 @@
+{
+  "kind": "component",
+  "map_headings": ["Operations", "How to call it", "Driving it", "What usually misleads"],
+  "name": "api"
+}

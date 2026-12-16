@@ -1,0 +1,17 @@
+{
+  "components": [
+    {
+      "commands": {
+        "doctor": "python3 svc/app.py --health",
+        "verify": "python3 -m unittest discover -s svc/tests"
+      },
+      "kind": "api",
+      "name": "svc",
+      "paths": [
+        "svc/**"
+      ],
+      "stack": "python"
+    }
+  ],
+  "version": 1
+}

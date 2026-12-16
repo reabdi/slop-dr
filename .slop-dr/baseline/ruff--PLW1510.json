@@ -1,0 +1,26 @@
+{
+  "paths": {
+    "slopdr/check.py": 3,
+    "slopdr/gitstats.py": 1,
+    "slopdr/prove.py": 1,
+    "slopdr/vendor.py": 1,
+    "slopdr/verify.py": 2,
+    "tests/test_audit.py": 1,
+    "tests/test_audit_review.py": 2,
+    "tests/test_audit_wave7.py": 1,
+    "tests/test_check.py": 1,
+    "tests/test_cli.py": 2,
+    "tests/test_e2e.py": 3,
+    "tests/test_hook.py": 1,
+    "tests/test_ledger.py": 1,
+    "tests/test_prove.py": 1,
+    "tests/test_ui_adapter.py": 2,
+    "tests/test_vendor.py": 5,
+    "tests/test_verify.py": 2,
+    "tests/test_verify_pipeline.py": 1,
+    "tests/test_workflow_base_copy.py": 3
+  },
+  "rule": "PLW1510",
+  "tool": "ruff",
+  "total": 34
+}

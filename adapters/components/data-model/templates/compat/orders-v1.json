@@ -1,0 +1,5 @@
+{
+  "shape": "order as stored before quantity was renamed from qty and note was added",
+  "stored": {"id": 41, "email": "buyer@example.com", "qty": 3},
+  "loads_as": {"id": 41, "email": "buyer@example.com", "quantity": 3, "note": null}
+}

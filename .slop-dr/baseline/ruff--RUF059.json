@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_verify.py": 1
+  },
+  "rule": "RUF059",
+  "tool": "ruff",
+  "total": 1
+}

@@ -1,0 +1,5 @@
+{
+  "kind": "component",
+  "map_headings": ["Entities", "Where it is stored", "Driving it", "What usually misleads"],
+  "name": "data-model"
+}

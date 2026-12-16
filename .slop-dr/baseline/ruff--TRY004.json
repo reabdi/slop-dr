@@ -1,0 +1,9 @@
+{
+  "paths": {
+    "slopdr/check.py": 2,
+    "slopdr/verify.py": 4
+  },
+  "rule": "TRY004",
+  "tool": "ruff",
+  "total": 6
+}

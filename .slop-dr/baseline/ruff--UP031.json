@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_config.py": 1
+  },
+  "rule": "UP031",
+  "tool": "ruff",
+  "total": 1
+}

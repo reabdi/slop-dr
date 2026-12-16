@@ -1,0 +1,19 @@
+{
+  "kind": "stack",
+  "name": "typescript",
+  "source_globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"],
+  "suppressions": [
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"], "name": "eslint-disable", "regex": "eslint-disable"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"], "name": "oxlint-disable", "regex": "oxlint-disable"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"], "name": "biome-ignore", "regex": "biome-ignore"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"], "name": "ts-ignore", "regex": "@ts-ignore"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"], "name": "ts-expect-error", "regex": "@ts-expect-error"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.vue", "*.svelte", "*.astro"], "name": "ts-nocheck", "regex": "@ts-nocheck"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.mts", "*.cts", "*.vue", "*.svelte", "*.astro"], "name": "coverage-ignore-js", "regex": "\\b(?:c8|istanbul|v8)\\s+ignore\\b|node:coverage\\s+(?:ignore|disable)\\b", "gate": {"globs": ["package.json", ".c8rc", ".c8rc.json", ".nycrc", ".nycrc.json", ".nycrc.yml", ".nycrc.yaml", ".taprc", "jest.config.*", "vitest.config.*", "vite.config.*"], "regex": "--check-coverage\\b|[\"']?check-coverage[\"']?\\s*:\\s*true|coverageThreshold|\\bthresholds\\s*:|--100\\b|--(?:lines|branches|functions|statements)[ =]\\d"}},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.mts", "*.cts"], "name": "test-only-js", "observed": true, "regex": "(?<![\\w$])(it|test|describe|context|suite)\\.only\\b|(?<![\\w$.])f(it|describe)\\("},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.mts", "*.cts"], "name": "test-retry-js", "observed": true, "regex": "\\bjest\\.retryTimes\\(|\\bthis\\.retries\\(|\\.configure\\(\\s*\\{[^}]*\\bretries\\s*:"},
+    {"globs": ["playwright.config.*", "vitest.config.*", "jest.config.*", "cypress.config.*"], "name": "test-retry-js-config", "observed": true, "regex": "\\bretr(y|ies)\\s*:"},
+    {"globs": ["*.ts", "*.tsx", "*.js", "*.jsx", "*.mjs", "*.cjs", "*.mts", "*.cts"], "name": "test-skip-js", "observed": true, "regex": "(?<![\\w$])(it|test|describe|context|suite)\\.(skip(If)?|fixme)\\b|(?<![\\w$.])x(it|describe|test)\\("}
+  ],
+  "tools": ["eslint", "tsc", "biome", "oxlint"]
+}

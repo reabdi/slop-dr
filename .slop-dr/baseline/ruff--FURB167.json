@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_skills_m1.py": 1
+  },
+  "rule": "FURB167",
+  "tool": "ruff",
+  "total": 1
+}

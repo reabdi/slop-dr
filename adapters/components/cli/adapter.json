@@ -1,0 +1,5 @@
+{
+  "kind": "component",
+  "map_headings": ["Commands", "How to run it", "Driving it", "What usually misleads"],
+  "name": "cli"
+}

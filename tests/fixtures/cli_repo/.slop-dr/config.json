@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "name": "tool",
+      "kind": "cli",
+      "stack": "python",
+      "paths": ["tool/**"],
+      "sensitive": true,
+      "commands": {
+        "cli": "python3 tool/cli.py",
+        "doctor": "python3 tool/cli.py --version"
+      },
+      "verify": {
+        "cases_dir": "tool/cases",
+        "snapshots": [{"name": "help", "command": "python3 tool/cli.py --help", "file": "tool/help.txt"}]
+      }
+    }
+  ]
+}

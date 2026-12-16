@@ -1,0 +1,6 @@
+schema_version: "1.0"
+name: first-audit
+description: A newcomer adopts Slop Doctor; the agent writes the report and shows its headline before asking to review the drafted config.
+tags: [newcomer]
+context:
+  scaffold_script: setup.sh

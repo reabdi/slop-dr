@@ -1,0 +1,7 @@
+{
+  "id": "case-002", "level": "pipeline", "agent": null, "judge": "structural", "origin": "synthetic",
+  "pack_version": "2026.2", "tags": ["missing_fields"],
+  "fields": ["unit.serial"],
+  "expected": {"C1": "not_met", "C2": "not_met"},
+  "input": {"unit": {"serial": "QX-7730-BOILER"}}
+}

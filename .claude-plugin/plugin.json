@@ -1,0 +1,18 @@
+{
+  "name": "slop-dr",
+  "version": "0.39.0",
+  "description": "Examines a repository, installs real guardrails into it, and keeps them healthy.",
+  "author": {
+    "name": "slop-dr contributors"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/reabdi/slop-dr",
+  "repository": "https://github.com/reabdi/slop-dr",
+  "keywords": [
+    "code-quality",
+    "linting",
+    "verification",
+    "ci",
+    "agents"
+  ]
+}

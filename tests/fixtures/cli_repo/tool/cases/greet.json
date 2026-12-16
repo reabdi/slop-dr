@@ -1,0 +1,1 @@
+{"args": ["greet", "x"], "exit": 0, "stdout": "expected/greet.out"}

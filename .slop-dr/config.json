@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "reviewed": true,
+  "guardrail_changes": "observe",
+  "revert_window": 200,
+  "components": [
+    {
+      "name": "plugin",
+      "stack": "python",
+      "paths": [
+        "**"
+      ],
+      "kind": "library",
+      "sensitive": false
+    }
+  ],
+  "checks": [
+    {
+      "tool": "ruff",
+      "format": "ruff",
+      "command": "ruff check --output-format json .",
+      "cwd": ".",
+      "paths": [
+        "*.py"
+      ]
+    }
+  ],
+  "exclude": [
+    "tests/fixtures/**",
+    "evals/fixtures/**"
+  ]
+}

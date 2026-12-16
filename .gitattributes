@@ -1,0 +1,4 @@
+# Check out text files with LF endings everywhere: the vendored scripts are compared byte for byte, and
+# Windows checkouts would otherwise turn them into CRLF.
+* text=auto eol=lf
+*.png binary

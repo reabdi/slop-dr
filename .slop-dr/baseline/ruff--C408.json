@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_ledger.py": 1
+  },
+  "rule": "C408",
+  "tool": "ruff",
+  "total": 1
+}

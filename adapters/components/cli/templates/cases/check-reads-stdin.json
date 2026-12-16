@@ -1,0 +1,6 @@
+{
+  "args": ["check", "-"],
+  "stdin": "name = \"demo\"\n",
+  "exit": 0,
+  "stdout_contains": ["ok"]
+}

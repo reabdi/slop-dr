@@ -1,0 +1,13 @@
+{
+  "paths": {
+    "adapters/stacks/generic/adapter.json": 1,
+    "adapters/stacks/generic/scaffold.md": 1,
+    "docs/audit-checks.md": 1,
+    "skills/encode/SKILL.md": 1,
+    "tests/test_generic_adapter.py": 2,
+    "tests/test_vendor.py": 1
+  },
+  "rule": "ast-grep-ignore",
+  "tool": "suppressions",
+  "total": 7
+}

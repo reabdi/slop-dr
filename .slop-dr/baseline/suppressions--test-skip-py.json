@@ -1,0 +1,11 @@
+{
+  "paths": {
+    "tests/test_audit_review.py": 1,
+    "tests/test_guardrail_changes.py": 1,
+    "tests/test_skip_patterns.py": 5,
+    "tests/test_ui_adapter.py": 2
+  },
+  "rule": "test-skip-py",
+  "tool": "suppressions",
+  "total": 9
+}

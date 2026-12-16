@@ -1,0 +1,5 @@
+{
+  "kind": "component",
+  "map_headings": ["Sub-features", "How to get to it", "Driving it", "Gotchas"],
+  "name": "ui"
+}

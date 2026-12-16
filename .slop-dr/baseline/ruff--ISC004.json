@@ -1,0 +1,13 @@
+{
+  "paths": {
+    "adapters/components/ui/adapter.py": 2,
+    "slopdr/adapters.py": 3,
+    "slopdr/audit.py": 7,
+    "slopdr/prove.py": 1,
+    "tests/test_audit_headline.py": 2,
+    "tests/test_prove.py": 1
+  },
+  "rule": "ISC004",
+  "tool": "ruff",
+  "total": 16
+}

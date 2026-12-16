@@ -1,0 +1,11 @@
+{
+  "id": "case-001", "level": "pipeline", "agent": null, "judge": "structural", "origin": "synthetic",
+  "pack_version": "2026.2", "tags": [],
+  "fields": ["unit.serial", "inspections[0].date", "inspections[0].reading"],
+  "expected": {"C1": "met", "C2": "met"},
+  "expected_evidence": {"C1": ["inspections[0].date"], "C2": ["inspections[0].reading"]},
+  "input": {
+    "unit": {"serial": "ZZ-INPUT-MARKER-41"},
+    "inspections": [{"date": "2026-03-14", "reading": "11.8 bar nominal"}]
+  }
+}

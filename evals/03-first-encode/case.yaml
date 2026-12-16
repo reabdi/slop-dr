@@ -1,0 +1,6 @@
+schema_version: "1.0"
+name: first-encode
+description: A newcomer turns a correction they keep repeating into a check; the agent leaves a ledger entry and a check entry.
+tags: [newcomer]
+context:
+  scaffold_script: setup.sh

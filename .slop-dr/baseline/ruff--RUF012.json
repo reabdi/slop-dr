@@ -1,0 +1,9 @@
+{
+  "paths": {
+    "tests/test_audit_wave7.py": 1,
+    "tests/test_tool_scope.py": 2
+  },
+  "rule": "RUF012",
+  "tool": "ruff",
+  "total": 3
+}

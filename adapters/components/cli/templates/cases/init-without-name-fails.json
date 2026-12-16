@@ -1,0 +1,6 @@
+{
+  "args": ["init"],
+  "exit": 2,
+  "stdout_text": "",
+  "stderr_contains": ["--name"]
+}

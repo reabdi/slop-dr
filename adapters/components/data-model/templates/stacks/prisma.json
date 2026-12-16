@@ -1,0 +1,15 @@
+{
+  "name": "store",
+  "kind": "data-model",
+  "stack": "typescript",
+  "paths": ["<schema folder>/**", "src/db/**"],
+  "commands": {
+    "verify": "npm test",
+    "doctor": "npx prisma validate --schema <schema>",
+    "drift": "python3 .claude/skills/verify-store/scratch_db.py --engine postgres --prisma-schema <schema> --url-var SHADOW_DATABASE_URL -- sh -c 'npx prisma migrate diff --from-migrations <schema folder>/migrations --to-schema-datamodel <schema> --shadow-database-url \"$SHADOW_DATABASE_URL\" --exit-code'",
+    "migrate": "python3 .claude/skills/verify-store/scratch_db.py --engine postgres --prisma-schema <schema> -- npx prisma migrate deploy --schema <schema>"
+  },
+  "verify": {
+    "compat_dir": "test/compat"
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "mytool",
+  "kind": "cli",
+  "stack": "python",
+  "paths": ["src/mytool/**", "tests/cli/**"],
+  "commands": {
+    "doctor": "uv run mytool --version",
+    "verify": "uv run pytest tests/cli",
+    "cli": "uv run --project {repo} mytool"
+  },
+  "verify": {
+    "cases_dir": ".slop-dr/verify/mytool/cases",
+    "snapshots": [
+      {
+        "name": "help",
+        "command": "for c in '' init check; do echo \"== mytool $c --help\"; COLUMNS=80 NO_COLOR=1 TERM=dumb uv run mytool $c --help; done",
+        "file": ".slop-dr/verify/mytool/help.txt"
+      }
+    ]
+  }
+}

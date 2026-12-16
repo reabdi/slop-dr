@@ -1,0 +1,10 @@
+{
+  "paths": {
+    "tests/test_audit.py": 1,
+    "tests/test_check.py": 4,
+    "tests/test_e2e.py": 1
+  },
+  "rule": "noqa",
+  "tool": "suppressions",
+  "total": 6
+}

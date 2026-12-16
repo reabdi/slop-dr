@@ -1,0 +1,14 @@
+{
+  "name": "slop-dr",
+  "description": "Marketplace for the Slop Doctor Claude Code plugin.",
+  "owner": {
+    "name": "slop-dr contributors"
+  },
+  "plugins": [
+    {
+      "name": "slop-dr",
+      "source": "./",
+      "description": "Examines a repository, installs real guardrails into it, and keeps them healthy."
+    }
+  ]
+}

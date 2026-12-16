@@ -1,0 +1,15 @@
+{
+  "name": "store",
+  "kind": "data-model",
+  "stack": "python",
+  "paths": ["store/**", "alembic/**", "alembic.ini"],
+  "commands": {
+    "verify": "python3 -m pytest tests",
+    "doctor": "alembic heads",
+    "drift": "python3 .claude/skills/verify-store/scratch_db.py -- sh -c 'alembic upgrade head && alembic check'",
+    "migrate": "python3 .claude/skills/verify-store/scratch_db.py -- alembic upgrade head"
+  },
+  "verify": {
+    "compat_dir": "tests/compat"
+  }
+}

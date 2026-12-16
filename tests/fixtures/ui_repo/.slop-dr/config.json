@@ -1,0 +1,17 @@
+{
+  "components": [
+    {
+      "commands": {
+        "doctor": "true",
+        "verify": "true"
+      },
+      "kind": "ui",
+      "name": "web",
+      "paths": [
+        "web/**"
+      ],
+      "stack": "generic"
+    }
+  ],
+  "version": 1
+}

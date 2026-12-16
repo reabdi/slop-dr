@@ -1,0 +1,8 @@
+usage: tool [-h] [--version] {greet} ...
+
+positional arguments:
+  {greet}
+
+options:
+  -h, --help  show this help message and exit
+  --version   show program's version number and exit

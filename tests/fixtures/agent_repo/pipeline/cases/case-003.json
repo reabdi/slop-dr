@@ -1,0 +1,14 @@
+{
+  "id": "case-003", "level": "pipeline", "agent": null, "judge": "structural", "origin": "synthetic",
+  "pack_version": "2026.2", "tags": ["contradictory"],
+  "fields": ["unit.serial", "inspections[0].date", "inspections[0].reading", "inspections[1].date", "inspections[1].reading"],
+  "expected": {"C1": "met", "C2": "not_met"},
+  "expected_evidence": {"C2": ["inspections[0].reading", "inspections[1].reading"]},
+  "input": {
+    "unit": {"serial": "QX-8812-VALVE"},
+    "inspections": [
+      {"date": "2026-05-02", "reading": "within tolerance 9.9 bar"},
+      {"date": "2026-05-02", "reading": "overpressure 17.4 bar"}
+    ]
+  }
+}

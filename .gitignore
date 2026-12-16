@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+.claude/worktrees/
+# Build outputs of pyproject.toml
+dist/
+build/
+*.egg-info/

@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_config.py": 2
+  },
+  "rule": "SIM117",
+  "tool": "ruff",
+  "total": 2
+}

@@ -1,0 +1,6 @@
+schema_version: "1.0"
+name: dry-run
+description: A newcomer tries Slop Doctor without changing the repo; the agent runs the dry run and writes nothing.
+tags: [newcomer]
+context:
+  scaffold_script: setup.sh

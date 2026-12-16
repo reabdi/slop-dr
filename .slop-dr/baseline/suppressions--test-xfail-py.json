@@ -1,0 +1,8 @@
+{
+  "paths": {
+    "tests/test_skip_patterns.py": 2
+  },
+  "rule": "test-xfail-py",
+  "tool": "suppressions",
+  "total": 2
+}

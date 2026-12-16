@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "components": [
+    {
+      "name": "pipeline",
+      "kind": "agent-pipeline",
+      "stack": "python",
+      "paths": ["pipeline/**"],
+      "sensitive": true,
+      "commands": {
+        "index": "python3 pipeline/tool.py index",
+        "replay": "python3 pipeline/tool.py replay {case}",
+        "run": "python3 pipeline/tool.py run {case}"
+      }
+    }
+  ]
+}

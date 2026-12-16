@@ -1,0 +1,15 @@
+{
+  "name": "store",
+  "kind": "data-model",
+  "stack": "python",
+  "paths": ["<models package>/**", "migrations/**"],
+  "commands": {
+    "verify": "python3 -m pytest tests",
+    "doctor": "flask db heads",
+    "drift": "python3 .claude/skills/verify-store/scratch_db.py --url-var <URL variable> -- sh -c 'flask db upgrade && flask db check'",
+    "migrate": "python3 .claude/skills/verify-store/scratch_db.py --url-var <URL variable> -- flask db upgrade"
+  },
+  "verify": {
+    "compat_dir": "tests/compat"
+  }
+}
