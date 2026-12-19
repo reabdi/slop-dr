@@ -119,7 +119,7 @@ class WorkflowNotesTest(unittest.TestCase):
         self.assertEqual((repo / WORKFLOW).read_text(), before)  # the person's block is never rewritten
         self.assertEqual(len(got), 1)
         self.assertIn(f"{WORKFLOW} installs nothing for ast-grep", got[0])
-        self.assertIn("- run: npm install -g @ast-grep/cli@0.51.3", got[0])
+        self.assertIn("- run: pip install ast-grep-cli==0.51.3", got[0])
 
     def test_node_is_drafted_only_for_a_command_that_needs_it(self):
         repo, _ = adopted(files={"web/package-lock.json": "{}"})

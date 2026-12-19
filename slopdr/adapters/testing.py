@@ -37,6 +37,7 @@ from slopdr.adapters.scripts import (
     known_dir,
     script_path,
     tracked,
+    unread_dir,
 )
 from slopdr.adapters.shell import (
     BIN_RUNNERS,
@@ -665,6 +666,10 @@ def test_gate(runs: list[tuple[str, str, str | None]], owned: list[str], files: 
             # the working directory must hold some of the component's files of that language
             if cwd and not any(_under(f, k) for k in [known_dir(posixpath.normpath(cwd))] for f in mine):
                 continue
+            # a folder the audit cannot place (a matrix built at run time) may be another component's: no
+            # credit here; opaque_commands makes the check unknown
+            if unread_dir(cwd):
+                continue
             if filtered_away(repo, _listed(files), cmd, cwd, runner, mine):
                 continue
             if runner == "node --test" and not _node_test_reaches(cmd, cwd, mine, repo):
@@ -698,6 +703,9 @@ def test_gate(runs: list[tuple[str, str, str | None]], owned: list[str], files: 
     # pytest given paths runs only the test files under them: a run of part of the suite is credited only from a
     # workflow that runs on every change, and says how much it runs (a path-filtered guard
     # runs 1 of 5 files; a CI run can name about 12 of 1,600). ponytail: pytest only, the runner whose paths are read
+    # a pytest run whose named paths hold none of the component's files (a path the file list lacks, an excluded
+    # docs/ test, reads as unscoped above) runs none of its tests
+    found = [f for f in found if f[2] != set()]
     tests = [f for f in owned if PY_TEST_FILE.search(f) and holds_test(repo, f)]
     share = ""
     if found and tests and all(reached is not None for _, _, reached, _ in found):

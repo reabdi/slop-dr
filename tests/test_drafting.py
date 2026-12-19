@@ -42,7 +42,7 @@ class DraftingTest(unittest.TestCase):
                             **many("android/app/src", ".kt"),
                             "services/worker/requirements.txt": "", "services/worker/w.py": "x\n",
                             "services/README.md": "prose\n"})
-        self.assertEqual(comps, {"crates": ("generic", ["crates/**"]), "android": ("generic", ["android/**"]),
+        self.assertEqual(comps, {"crates": ("rust", ["crates/**"]), "android": ("generic", ["android/**"]),
                                  "services": ("python", ["services/**"]), "root": ("python", ["py/**"])})
 
     def test_other_language_in_a_python_directory_gets_an_extension_glob(self):
@@ -153,7 +153,7 @@ class DraftingTest(unittest.TestCase):
                             "tools/x.py": "x\n"})
         self.assertEqual(comps, {"svc": ("python", ["svc/*.py", "svc/old/**"]), "one": ("python", ["svc/one/**"]),
                                  "two": ("python", ["svc/two/**"]),
-                                 "rust": ("generic", ["rust/crates/cli/**", "rust/src/**"]), "core": ("generic", ["rust/crates/core/**"]),
+                                 "rust": ("rust", ["rust/crates/cli/**", "rust/src/**"]), "core": ("rust", ["rust/crates/core/**"]),
                                  "api": ("typescript", ["tools/api/**"]),
                                  "root": ("python", ["app/**", "tools/*.py"])})
 
@@ -204,10 +204,10 @@ class DraftingTest(unittest.TestCase):
                             "core/gen.py": "x\n", "core/src/schema.py": "x\n",
                             "ext/Cargo.toml": "", "ext/pyproject.toml": "", **many("ext/src", ".rs"),
                             **many("ext/python/ext", ".py")})
-        self.assertEqual(comps, {"core": ("generic", ["core/**", "core/tests/*.rs"]),
+        self.assertEqual(comps, {"core": ("rust", ["core/**", "core/tests/*.rs"]),
                                  "core-python": ("python", ["core/*.py", "core/python/**", "core/src/*.py",
                                                                  "core/tests/**"]),
-                                 "ext": ("generic", ["ext/**"]), "ext-python": ("python", ["ext/python/**"]),
+                                 "ext": ("rust", ["ext/**"]), "ext-python": ("python", ["ext/python/**"]),
                                  "root": ("python", ["app/**"])})
 
     def test_svelte_and_vue_files_stay_in_their_typescript_package(self):

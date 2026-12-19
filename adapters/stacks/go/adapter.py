@@ -522,7 +522,11 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     golangci_runs = [(s, cwd) for s, cwd in commands if s.startswith(ACTION) or lints(s)
                      or _wrapper(repo, listed, s, cwd)]
     unreached = {}  # check id -> why the config's rule counts for nothing here, left unknown
-    if got and golangci_runs and not any(reaches(s, cwd) for s, cwd in golangci_runs):
+    # A config above the component's own go.mod lints it only through a run in that module: with CI read and no
+    # such run seen (golangci-lint only in a continue-on-error job, or in a local recipe), its rules do not count
+    nested = bool(runs) and bool(linted) and all(
+        module_of(posixpath.dirname(f) or ".") != module_of(base or ".") for f in linted)
+    if got and (golangci_runs or nested) and not any(reaches(s, cwd) for s, cwd in golangci_runs):
         why = (f"{cfg_file} sets this rule, but no golangci-lint run the audit read lints this component's Go "
                "module (`./...` stops at a nested go.mod); a run the audit cannot read may still reach it")
         unreached = {cid: why for key, cid in (("banned_api", "l1.banned_api_list"), ("custom", "l2.custom_rules_present"),

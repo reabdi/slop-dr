@@ -8,13 +8,14 @@ from tests.test_heldout8_report import PY, PYPROJECT, suppressions
 from tests.test_runners_tools import facts_of
 
 CLIPPY = 'disallowed-methods = [\n  { path = "std::process::exit", reason = "x" },\n]\n'
+DENY = {".cargo/config.toml": '[build]\nrustflags = ["-Dwarnings"]\n'}  # the disallowed-* lints only warn without it
 
 
 class RustSilencedTest(unittest.TestCase):
     """A crate-wide allow(warnings) / allow(clippy::all) voids clippy.toml's credit."""
 
     def facts(self, head, root="src/lib.rs"):
-        files = {"clippy.toml": CLIPPY, "v/Cargo.toml": "[package]\nname = 'v'\n", f"v/{root}": head + "pub fn a() {}\n",
+        files = {"clippy.toml": CLIPPY, **DENY, "v/Cargo.toml": "[package]\nname = 'v'\n", f"v/{root}": head + "pub fn a() {}\n",
                  "v/src/util.rs": "pub fn b() {}\n"}
         return facts_of("generic", files, {"name": "v", "paths": ["v/**"]})
 
@@ -33,12 +34,12 @@ class RustSilencedTest(unittest.TestCase):
             self.assertTrue(got["banned_api"] and got["custom_rules"], head)
 
     def test_allow_in_a_module_file_is_not_crate_wide(self):
-        files = {"clippy.toml": CLIPPY, "v/Cargo.toml": "[package]\nname = 'v'\n", "v/src/lib.rs": "mod m;\n",
+        files = {"clippy.toml": CLIPPY, **DENY, "v/Cargo.toml": "[package]\nname = 'v'\n", "v/src/lib.rs": "mod m;\n",
                  "v/src/m.rs": "#![allow(warnings)]\n"}
         self.assertTrue(facts_of("generic", files, {"name": "v", "paths": ["v/**"]})["banned_api"])
 
     def test_one_silenced_crate_in_a_component_voids_it(self):
-        files = {"clippy.toml": CLIPPY, "a/Cargo.toml": "[package]\nname = 'a'\n", "a/src/lib.rs": "pub fn a() {}\n",
+        files = {"clippy.toml": CLIPPY, **DENY, "a/Cargo.toml": "[package]\nname = 'a'\n", "a/src/lib.rs": "pub fn a() {}\n",
                  "b/Cargo.toml": "[package]\nname = 'b'\n", "b/src/lib.rs": "#![allow(warnings)]\n"}
         self.assertFalse(facts_of("generic", files, {"name": "all", "paths": ["**"]})["banned_api"])
         self.assertTrue(facts_of("generic", files, {"name": "a", "paths": ["a/**"]})["banned_api"])

@@ -157,6 +157,32 @@ def _complete(repo: Path, contracts: list[str]) -> tuple[bool, bool, str, str]:
     return True, False, f"every operation in {_ids(read)} has a success schema and an error response", ""
 
 
+# A server on the standard library (Python's http.server, wsgiref, socketserver; Node's http module), and the
+# frameworks a contract can be generated from or that serve one. ponytail: imports in the component's own code only
+STDLIB_SERVER = re.compile(r"^\s*(?:from|import)\s+(http\.server|wsgiref|socketserver)\b"
+                           r"""|(?:require\(\s*|from\s+)["'](?:node:)?(https?)["']""", re.MULTILINE)
+FRAMEWORK = re.compile(r"^\s*(?:from|import)\s+(?:fastapi|flask\w*|django|rest_framework|ninja|starlette|litestar|"
+                       r"aiohttp|sanic|falcon|tornado|bottle|pyramid|quart|connexion|cherrypy|grpc|strawberry|graphene|"
+                       r"ariadne|blacksheep|responder|robyn)\b"
+                       r"""|(?:require\(\s*|from\s+)["'](?:express|fastify|koa|@koa/|@nestjs/|@hapi/|hono|restify|"""
+                       r"""next|@trpc/|@apollo/|graphql-yoga|@grpc/|polka|h3|elysia)""", re.MULTILINE)
+CODE_EXT = (".py", ".js", ".mjs", ".cjs", ".ts", ".mts", ".cts")
+
+
+def stdlib_server(repo: Path, owned: list[str]) -> str | None:
+    """The standard-library HTTP module the component serves with, when its code imports one and no web framework:
+    no framework can generate a contract for it. None otherwise, and for code the scan does not read (Go, Java)."""
+    code = [f for f in owned if f.endswith(CODE_EXT) and not assets._test_file(f) and not SKIP.search(f)]
+    found = None
+    for f in code[:2000]:  # ponytail: a component this large is read in part
+        text = assets._read(repo, f)
+        if FRAMEWORK.search(text):
+            return None
+        if found is None and (m := STDLIB_SERVER.search(text)):
+            found = m[1] or m[2]
+    return found
+
+
 def checks(repo: Path, files: list[str], component: dict, ci: str, components: list[dict] | None = None) -> list[Check]:
     name = component["name"]
     verify = component["verify"]
@@ -184,7 +210,16 @@ def checks(repo: Path, files: list[str], component: dict, ci: str, components: l
                                      f"read: {_ids(contracts)}",
              unknown_remedy)]
 
-    if not has:
+    server = None if has or contracts or elsewhere else stdlib_server(repo, owned)
+    if server:
+        # a server on the standard library: no framework generates its contract, and the scaffold forbids writing
+        # one by hand, so the four contract checks do not apply (a contract set in verify.contract is read again)
+        why = (f"not applicable: the component serves HTTP with the standard library (`{server}`) and no web framework "
+               "that generates a contract was found; set verify.contract to a committed contract to have it checked")
+        rows = [(cid, rung, False, True, why, "") for cid, rung in (
+            ("l3.api_contract_present", 2), ("l3.api_contract_drift", 2), ("l3.api_contract_tests", 2),
+            ("l3.api_contract_complete", 3))]
+    elif not has:
         # a kind a person set, with no contract found: these fail (or are unknown with the scan), never na
         why = "no contract found, so there is nothing to check this against"
         remedy = (f"Set verify.contract to the API's committed contract, or commit one, as {SCAFFOLD} describes; "

@@ -1,6 +1,6 @@
 ---
 name: encode
-description: Turns one human correction of an agent (typed in, or taken from a PR review comment, a revert commit, or a line in CLAUDE.md or AGENTS.md) into the strongest deterministic check that fits, with old violations fixed or baselined, CI enforcing it, the prose rule removed, and a ledger entry written. Use when someone wants a review comment or rules-file instruction to become an enforced check, or when an audit gap points at /slop-dr:encode.
+description: Turns one human correction of an agent (typed in, or taken from a PR review comment, a revert commit, or a line in CLAUDE.md or AGENTS.md) into the strongest deterministic check that fits, with old violations fixed or baselined, CI enforcing it, the prose rule kept or removed, and a ledger entry written. Use when someone wants a review comment or rules-file instruction to become an enforced check, or when an audit gap points at /slop-dr:encode.
 ---
 
 # Slop Doctor encode
@@ -191,7 +191,7 @@ golangci-lint, for Go), so a banned-API entry that forbids one layer importing a
 boundary gap. Encoding a boundary correction means adopting one of those tools, or adding a contract
 to it when the repo already has one.
 
-`<stack>` is `typescript`, `python`, `go`, or `generic`. The TypeScript, Python, and Go scaffolds send
+`<stack>` is `typescript`, `python`, `go`, `rust`, or `generic`. The TypeScript, Python, Go, and Rust scaffolds send
 patterns their linters cannot express to the generic one (ast-grep); read that too when you use
 it. Before you settle on a tool, check the shared rule id case in step 5: it can force a
 different choice.
@@ -296,9 +296,10 @@ has a different version, get the pinned one first, and check it with `<tool> --v
 - A Node tool (ESLint, tsc): the version in the lockfile, installed with the repo's own install
   command (`npm ci`, `pnpm install --frozen-lockfile`, `yarn install --immutable`) and run through
   the package manager (`npx eslint`).
-- ast-grep: `npm install -g @ast-grep/cli@<version>`, or, without a global install,
-  `npm install --prefix <a folder outside the repo> @ast-grep/cli@<version>` with that folder's
-  `node_modules/.bin` on PATH.
+- ast-grep: from PyPI, `pip install ast-grep-cli==<version>` (in a Python repo, pin it in the
+  requirements file or dev extra CI already installs), or from npm,
+  `npm install -g @ast-grep/cli@<version>`; both are the same tool at the same version numbers.
+  Install it one way only.
 - golangci-lint: v2 only, `go install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v<version>`
   (the Go scaffold says why v1 will not do and how to migrate a v1 config).
 - clippy: it comes with the Rust toolchain, so use the toolchain `rust-toolchain.toml` names, else
@@ -465,17 +466,26 @@ grep -rn "check.py check" .github/workflows/
   only on pull requests, tell the person and propose adding the push trigger and the `env:` form
   above; the audit warns about this case under "Warnings".
 
-## 7. Delete the prose version
+## 7. Keep or delete the prose version
 
 If the rule also exists as prose in `CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, `.claude/rules/`,
 `.cursor/rules/`, or a file one of those points its reader to (such as `CONTRIBUTING.md`, when
-garden listed the rule from it), remove it there. The check now enforces it, and two versions drift apart.
-A rule is often a clause inside a line, or one of several rules on a line, next to history or
-facts that are not enforced. Delete the line when it holds only the enforced rule; otherwise
-rewrite it so the enforced rule is gone and nothing else is lost. When the check covers only part
-of the prose rule, narrow the prose to the part the check does not cover and point at the check,
-for example "Format money with `fmt_money` (float amounts are checked by the `no-float-money`
-rule)".
+garden listed the rule from it), ask the person whether to keep it or remove it. Both are
+supported:
+
+- **Keep it** when the team wants the rule readable where it is (an agent reads it before it
+  writes the code the check would reject). Leave the line as it is. The ledger entry's
+  `--source-ref` (step 8) links the line to the check: the audit then lists the rule under
+  "Already enforced here" instead of as a prose rule a check could enforce, with no
+  `.slop-dr/aside.json` entry. If the line later moves, update the entry's `source_ref`.
+- **Remove it** when two versions would drift apart. A rule is often a clause inside a line, or
+  one of several rules on a line, next to history or facts that are not enforced. Delete the line
+  when it holds only the enforced rule; otherwise rewrite it so the enforced rule is gone and
+  nothing else is lost. When the check covers only part of the prose rule, narrow the prose to the
+  part the check does not cover and point at the check, for example "Format money with
+  `fmt_money` (float amounts are checked by the `no-float-money` rule)". Pass `--prose-removed`
+  in step 8.
+
 Slop Doctor's hook will remind you about `/slop-dr:encode` after you edit the file; that reminder
 is expected here. Note the file's path, and the line the rule was on, for the ledger. Deleting or
 adding lines moves the lines below them: when an entry in `.slop-dr/hunt.json` cites a line of
@@ -517,7 +527,8 @@ slopdr ledger add --repo . \
   it whenever the rule id is shared by other rules (Ruff `TID251`, ESLint `no-restricted-*`), so
   entries with the same rule id can be told apart.
 - `--bad` and `--good`: the fixture paths, given together, only when the fixtures were kept.
-- `--prose-removed`: the rules file you edited in step 7, only if you did.
+- `--prose-removed`: the rules file you edited in step 7, only if you removed the rule from it. Leave it
+  out when the prose was kept: then `--source-ref` is the link the audit reads.
 
 At rung 5, when the correction can be tied to paths, record it as a triggered question:
 
@@ -589,6 +600,7 @@ over the same tree, and they know nothing of the baseline or of which files are 
      | ESLint flat config (`eslint.config.*`) | a global ignores entry as its own array item, `{ ignores: [".slop-dr/", ".claude/skills/verify-*/"] }`, or both patterns in the one it has; a legacy `.eslintrc*` already skips folders whose names start with `.` |
      | Prettier (`prettier --check .`) | the lines `.slop-dr/` and `.claude/skills/verify-*/` in `.prettierignore` (create it if missing) |
      | Ruff, when its config selects `PGH004` (through `PGH` or `ALL`; `vendor` prints a note) | `extend-exclude = [".slop-dr", ".claude/skills/verify-*"]` under `[tool.ruff]` (in `ruff.toml`, at the top level) |
+     | Ruff, for the bad fixtures under `.slop-dr/rules/fixtures/` | nothing: `slopdr vendor` adds `extend-exclude = [".slop-dr"]` to the Ruff config itself and says so (`added ".slop-dr" to Ruff's extend-exclude in <file>`); commit that change. When the config already sets `extend-exclude`, vendor prints a note and you add `".slop-dr"` to that list |
      | anything else | the tool's own ignore file or exclude setting |
 
      Then run the command again.

@@ -520,6 +520,8 @@ def _tsup(repo: Path, listed: set[str], words: list[str], cwd: str | None) -> tu
     the types). None for any other command, and when the config cannot be read, is an array, runs hooks or plugins
     (`onSuccess`, `plugins`), or is a tsdown config without `dts` (tsdown turns it on from package.json)."""
     name = posixpath.basename(words[0]) if words else ""
+    # `tsup-node` is tsup with Node's built-ins and dependencies kept external: the same build, the same tsup.config
+    name = "tsup" if name == "tsup-node" else name
     if name not in ("tsup", "tsdown") or (cwd and "$" in cwd) or any(w.startswith("--onSuccess") for w in words):
         return None
     if any(w in ("--dts", "--dts-only", "-d") or w.startswith("--dts=") for w in words[1:]):

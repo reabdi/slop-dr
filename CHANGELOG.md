@@ -6,6 +6,80 @@ while the version is below 1.0, a minor version may change behaviour.
 When the vendored scripts change, target repos should re-run `slopdr vendor`. Entries that
 require this say so.
 
+## 0.40.0
+
+This release follows the first outside measure of the audit. Three independent judges from other model families
+(two hosted, one run locally) scored 266 results of the 0.39.0 audit on a fresh, seeded random draw of 200 public
+repositories that had never been used to tune it. By the majority of the three, 0.39.0 passed 7 of 116 sampled
+results it should not have (6%) and failed 13 of 120 it should not have (11%). On the same 266 results this
+release passes 1 it should not (of 116) and fails 7 it should not (of 115). The one remaining wrong pass is a
+judge error (TypeScript 6.0 is strict by default); six of the seven remaining wrong fails are definitional (three
+count a release-only workflow as CI, two count `strict: true` with strict flags switched back off, one counts an
+editor setting). The judges were not rerun: the new results were compared with their stored answers, and the
+author of the tool sorted the disputed results, so treat the second set of numbers as a lower-confidence reading.
+
+Changes you may notice:
+
+- **Rust is a stack.** A folder with a `Cargo.toml` is drafted as `rust` (it was `generic`). Clippy is the
+  linter, the compiler is the type checker, and a cargo run in CI counts only for the crates and targets it
+  selects: `--workspace`, `-p`, `--exclude`, `--manifest-path`, `--lib`, `--bins`, `--tests`, `--benches` and
+  `--all-targets` are read, so `cargo clippy --tests` no longer credits a crate whose only target is a bench.
+  Strict for Rust means warnings are errors (`-D warnings` on a CI cargo step that reaches the crate, rustflags in
+  `.cargo/config.toml`, or `#![deny(warnings)]`). On the 200 repositories this moved 128 Rust results for
+  `l2.typechecker_strict` from pass to fail. A clippy `disallowed-*` list counts as a banned-API list only when a
+  build fails on it.
+- **Fewer wrong passes.** A lint config at the repository root is no longer credited to a nested Go module that
+  the root run does not reach, and tests in CI are no longer credited when CI runs the tests of sibling folders
+  only. Both now say `unknown`, with the reason.
+- **Fewer wrong fails.** The audit now finds: a type check done by the package build (`tsc` in the build script,
+  declaration output) reached through a monorepo runner; mypy strict set in a per-module override that covers the
+  package; a type checker run from pre-commit with no config section; a repository's own checker script run as a
+  local pre-commit hook in CI; shellcheck run from a script CI calls; Android Lint run through a Gradle `lint`
+  task.
+- **Prose rules.** The audit lists every prose rule it finds, in file order, and finds more phrasings ("must
+  not import", "not allowed", "only through", "No X in folder/"). It showed at most three before, and the list
+  could differ between runs. Expect more prose-rule findings after upgrading.
+- **Keeping the prose is supported.** A ledger entry whose `source_ref` points at the rule makes the audit count
+  it as enforced. The encode step now says "keep or delete".
+- **Skip and xfail patterns can fail the check.** The new config key `enforce_patterns` turns named built-in
+  patterns from report-only into ratcheted failures. They stay report-only by default, because many skips are
+  legitimate.
+- **API contract checks are `na`** for a component served by the standard library alone (`http.server`,
+  `wsgiref`, `socketserver`, Node `http`) with no web framework.
+- **ast-grep from pip.** `slopdr vendor` drafts `pip install ast-grep-cli==<version>` for Python repositories
+  and no longer says the workflow installs nothing when a requirements file pins it.
+- **`slopdr vendor` may edit the Ruff config**: it adds `extend-exclude = [".slop-dr"]` when Python example files
+  are vendored, and says so.
+- Hunt and declaration snippets may contain backquotes. The scaffolds document how to exempt one class or file
+  from a banned-call rule, and that import-linter needs `PYTHONPATH=src` in a `src/` layout.
+- The vendored scripts changed. After upgrading, run `slopdr vendor` again and commit what it writes.
+
+New ways a result can be `pass`, each a possible new false pass:
+
+- Any Rust result: a clippy config or a gating clippy run that reaches the crate (linter); a gating cargo step
+  that compiles the crate (type checker in CI); warnings denied (strict); a deny-gated `disallowed-*` list or
+  cargo-deny bans checked in CI (banned API); dylint, ast-grep, Semgrep or a failing search in CI (custom rules).
+- `l2.custom_rules_present`: a repository's own script that CI runs, reads the component's source and can fail.
+  On the 200 repositories one of the two new passes of this kind is arguable (a conformance-annotation checker).
+- `l2.linter_configured`: shellcheck or Android Lint found only through a CI command.
+- `l2.typechecker_configured`: mypy found only in pre-commit.
+- `l2.typechecker_in_ci`: a build script that type-checks.
+- `l2.typechecker_strict`: a mypy override that makes only the package strict.
+
+Known wrong results in this release:
+
+- A clippy `disallowed-*` list that gates only through a local task runner (`cargo xtask ci`) and no CI run is
+  reported as `fail`; the judges count the list as configured.
+- `--features` on cargo commands is not read, and `cargo doc` steps are reported as unread.
+- The suppression counts leave out skip and xfail patterns turned on with `enforce_patterns`.
+- A ledger `source_ref` goes stale when the rule's line moves.
+
+An experiment run for this release found no measurable effect of adoption on what current Claude models write:
+on a small Python service with six rules in prose, Sonnet 5.5 broke a rule in 0 of 18 runs of tasks built to
+tempt it, and Haiku 5.5 with the rules moved out of `CLAUDE.md` and time pressure added in 2 of 18. The gate did
+what it is for: all six reference rule-breaking changes passed the plain repository's checks and failed after
+adoption, and no correct change was blocked. See `docs/evidence.md`.
+
 ## 0.39.0
 
 The first public release. It carries four small changes on top of 0.38.0. They did not measurably change the

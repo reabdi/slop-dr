@@ -108,7 +108,8 @@ The agent will:
 4. Prove that it fires on the bad example and not on the good one.
 5. Deal with existing violations: fix them, or record them as a baseline.
 6. Copy the ratchet script into `.slop-dr/bin/` and make sure a CI workflow runs it.
-7. Delete the prose version of the rule, if there was one.
+7. Keep or delete the prose version of the rule, if there was one; your choice. A kept line is
+   linked to the check by the ledger entry, and the audit lists it under "Already enforced here".
 8. Write a ledger entry.
 
 **Commit:** the rule in your lint config, `.slop-dr/bin/`, `.slop-dr/baseline/`,
@@ -145,6 +146,9 @@ The files Slop Doctor puts in the repo (`.slop-dr/bin/`, and the helpers verify-
 pylint, the Ruff formatter, and Black skip them. One exception: a Ruff config that selects
 `PGH004` (through `PGH` or `ALL`) flags the `# ruff: noqa` line itself, so `vendor` prints a note
 asking you to add `".slop-dr"` and `".claude/skills/verify-*"` to Ruff's `extend-exclude`.
+The bad fixtures encode keeps under `.slop-dr/rules/fixtures/` carry no such comment, so when one is a
+Python file `vendor` adds `".slop-dr"` to Ruff's `extend-exclude` itself and prints
+`added ".slop-dr" to Ruff's extend-exclude in <file>`; commit that change with the fixtures.
 Tools that do not read those comments need the folders excluded too: an ESLint flat config gets
 `{ ignores: [".slop-dr/", ".claude/skills/verify-*/"] }`, and Prettier gets both folders in
 `.prettierignore`. The encode and verify-init skills end by running your own CI's lint, format,

@@ -22,7 +22,7 @@ class SkillsTest(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_scaffolds_exist_for_every_stack(self):
-        for stack in ["generic", "typescript", "python"]:
+        for stack in ["generic", "typescript", "python", "go", "rust"]:
             self.assertIn("root cause", Path(f"adapters/stacks/{stack}/scaffold.md").read_text())
 
 

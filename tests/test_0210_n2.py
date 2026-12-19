@@ -156,7 +156,8 @@ class ClippyDisallowedTest(unittest.TestCase):
     """clippy.toml disallowed-methods is a banned-API list and a custom rule."""
 
     def facts(self, toml):
-        files = {"gw/Cargo.toml": "[package]\nname = 'gw'\n", "gw/src/main.rs": "fn main() {}\n",
+        # the disallowed-* lints only warn: a build that denies warnings makes the list bite
+        files = {".cargo/config.toml": "[build]\nrustflags = [\"-Dwarnings\"]\n", "gw/Cargo.toml": "[package]\nname = 'gw'\n", "gw/src/main.rs": "fn main() {}\n",
                  "gw/clippy.toml": toml}
         return facts_of("generic", files, {"name": "gw", "paths": ["gw/**"]})
 

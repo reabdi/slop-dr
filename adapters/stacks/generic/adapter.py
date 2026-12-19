@@ -8,7 +8,7 @@ from functools import cache
 from pathlib import Path
 
 from slopdr.adapters import (ancestors, ast_grep_rules, banned_api_rules, _view_reaches, ci_runs, component_roots,
-                             in_dir, lookup_dirs, owned_files, ran, runs_token, segments, tool_at)
+                             _past_xargs, follow_scripts, in_dir, lookup_dirs, owned_files, ran, runs_token, segments, tool_at, words_of)
 from slopdr.semgrep import semgrep_rules
 
 CODE = (".go", ".rs", ".py", ".java", ".kt", ".rb", ".c", ".cc", ".cpp", ".cs", ".swift", ".php", ".js", ".ts", ".r",
@@ -18,7 +18,17 @@ _spec = importlib.util.spec_from_file_location("slopdr_adapter_go_for_generic", 
 GO = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(GO)
 
-MARKERS = {"Cargo.toml", "pom.xml", "build.gradle", "build.gradle.kts"}
+MARKERS = {"pom.xml", "build.gradle", "build.gradle.kts"}  # a Cargo.toml is the rust stack's
+
+
+@cache
+def _rust():
+    """The rust stack's module, loaded on first use: it loads this one for its helpers."""
+    spec = importlib.util.spec_from_file_location("slopdr_adapter_rust_for_generic",
+                                                  Path(__file__).parent.parent / "rust" / "adapter.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 # Maven's default lifecycle in order: a goal bound to a phase runs for that phase and every later one
 PHASES = ["validate", "initialize", "generate-sources", "process-sources", "generate-resources", "process-resources",
           "compile", "process-classes", "generate-test-sources", "process-test-sources", "generate-test-resources",
@@ -29,6 +39,13 @@ MVN_VALUED = {"-f", "--file", "-pl", "--projects", "-P", "--activate-profiles", 
 GRADLE_PLUGIN = re.compile(r"""\bid\s*\(?\s*["']checkstyle["']|apply\s*\(?\s*plugin\s*[:=]\s*["']checkstyle["']""")
 # the Gradle checkstyle plugin's tasks, and the lifecycle tasks that depend on them
 GRADLE_TASKS = {"check", "build", "checkstyleMain", "checkstyleTest"}
+# A Gradle module of an Android app or library (the Android Gradle plugin, by id or version-catalog alias): Android
+# Lint is part of that plugin, with no config file of its own, and its `lint*` tasks run it
+ANDROID_PLUGIN = re.compile(r"\bcom\.android\.(?:application|library|dynamic-feature)\b"
+                            r"|\bplugins\.android\.(?:application|library)\b")
+# lint, lintDebug, lintRelease, lintVitalRelease; not lintFix (fixes), lintAnalyze* or lintReport* (no verdict)
+ANDROID_LINT_TASK = re.compile(r"lint(?!Fix|Analyze|Report)(?:[A-Z]\w*)?")
+ABORT_OFF = re.compile(r"\babortOnError\s*(?:=\s*)?false\b|\bisAbortOnError\s*=\s*false\b")
 SHELLCHECK_HOOK = re.compile(r"(?m)^\s*-?\s*repo:\s*['\"]?https?://github\.com/(?:shellcheck-py/shellcheck-py"
                              r"|koalaman/shellcheck-precommit)\b")
 # linter configs of tools this stack does not read: found, they make the linter check "can't tell", not a fail
@@ -252,6 +269,25 @@ def _gradle_runs(seg: str) -> bool:
                                   if not w.startswith("-"))
 
 
+def _find_xargs(line: str, seg: str) -> list[str] | None:
+    """`find <dirs> ... | xargs [flags] shellcheck <flags>` (seg is the xargs command): shellcheck given the folders
+    find starts from (`.` with none), the files it lists being under them. xargs fed anything else is unread.
+    ponytail: find's tests (`-name '*.sh'`) are not read, the folders scope it; a `&&` between the two reads as `|`"""
+    segs = segments(line)
+    at = segs.index(seg) if seg in segs else 0
+    if not at or (tool := _past_xargs(words_of(seg)))[:1] != ["shellcheck"] or words_of(seg)[:1] != ["xargs"]:
+        return None
+    found = words_of(segs[at - 1])
+    if found[:1] != ["find"]:
+        return None
+    starts = []
+    for w in found[1:]:
+        if w.startswith(("-", "(", "!")):
+            break
+        starts.append(w)
+    return tool + (starts or ["."])
+
+
 def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None = None) -> dict:
     sgconfig = any(in_dir(root, "sgconfig.yml") in files for root in component_roots(component))
     mine = owned_files(files, component, owned)
@@ -282,6 +318,8 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     built = [f for f in rs if (c := crate_of(f)) is not None and crate_target(repo, listed, c, f)]
     # a .rs file in a crate that is none of its targets (an assets/theme_preview.rs) is a fixture, no Rust to lint
     rust = bool(found("Cargo.toml")) and (bool(built) or any(crate_of(f) is None for f in rs))
+    if rust:  # Rust code is read by the rust stack (configs written before it existed name generic)
+        return _rust().facts(repo, files, component, owned)
     if not rust and found("go.mod") and any(f.endswith(".go") for f in mine):
         return GO.facts(repo, files, component, owned)
     compiled = bool(built)
@@ -329,13 +367,27 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     # ponytail: by the repo line, not the hook's files/types; read them if a hook leaves the scripts out
     # CI running shellcheck itself (directly, or through a make target or script it follows), for a
     # component of shell scripts only: a Go or Rust component's linter is not shellcheck
+    shell_only = any(f.endswith((".sh", ".bash")) for f in mine) and not any(f.endswith(CODE) for f in mine)
+    # a run naming the component's files, also from a script or task CI runs (`find ./script | xargs shellcheck`)
+    # (the CI command, as written) of each such run: its command is the linter's in-CI token
+    checked = [cmd for _, cmd, cwd in runs for c, d in follow_scripts(repo, [(cmd, cwd)], files=files)
+               for seg in segments(c) if shell_only and (view := tool_at(seg, "shellcheck") or _find_xargs(c, seg))
+               and _view_reaches(list(view), d, "shellcheck", mine, files)]
     shellcheck = any(f.endswith((".sh", ".bash")) for f in mine) and (any(
-        SHELLCHECK_HOOK.search(_read(repo, f)) for f in found(".pre-commit-config.yaml"))
-        or not any(f.endswith(CODE) for f in mine) and any(
-            _view_reaches(list(view), cwd, "shellcheck", mine, files) for _, cmd, cwd in runs for seg in segments(cmd)
-            if (view := tool_at(seg, "shellcheck")) is not None))  # a run naming the component's files
+        SHELLCHECK_HOOK.search(_read(repo, f)) for f in found(".pre-commit-config.yaml")) or bool(checked))
     if shellcheck:
-        tokens["linter"] += ["shellcheck", "pre-commit", "prek"]
+        tokens["linter"] += ["shellcheck", "pre-commit", "prek"] + list(dict.fromkeys(checked))
+    # Android Lint: CI runs a Gradle `lint*` task (`./gradlew lintRelease`) where it builds an Android module of the
+    # component. ponytail: the build's folder is the working directory; `-p <dir>` is not read
+    android = [f for f in mine if posixpath.basename(f) in ("build.gradle", "build.gradle.kts")
+               and ANDROID_PLUGIN.search(_read(repo, f))]
+    android_lint = [seg for _, cmd, cwd in runs for c, d in follow_scripts(repo, [(cmd, cwd)], files=files)
+                    for seg in segments(c) if android and (words := ran(seg, {"gradle", "gradlew"})) and any(
+                        ANDROID_LINT_TASK.fullmatch(w.rpartition(":")[2]) for w in words[1:] if not w.startswith("-"))
+                    and any(d in (None, ".") or f.startswith(d.rstrip("/") + "/") for f in android)]
+    if android_lint:
+        tokens["linter"] += list(dict.fromkeys(android_lint))
+    lint_off = next((f for f in android if ABORT_OFF.search(_read(repo, f))), None) if android_lint else None
     # PHPStan (phpstan.org, "Config Reference") reads phpstan.neon, else phpstan.neon.dist
     # or phpstan.dist.neon, from where it runs; it is a static analyser that both lints and type-checks PHP. Strict
     # is its top level (`level: max`, or 9 and up: mixed is checked)
@@ -347,7 +399,7 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         level = re.search(r"(?m)^\s+level:\s*['\"]?(\w+)", _read(repo, stans[0]))
     phpstan_strict = bool(stans) and bool(level) and (level[1] == "max" or level[1].isdigit() and int(level[1]) >= 9)
     linter = ("clippy" if clippy else "checkstyle" if maven or gradle else "lintr" if lintr
-              else "shellcheck" if shellcheck else "phpstan" if stans
+              else "Android Lint" if android_lint else "shellcheck" if shellcheck else "phpstan" if stans
               else "ast-grep" if rules or sgconfig else None)
     others = sorted(found(*LINTER_CONFIGS)) if linter is None else []
     unread = next((f for f in others if _lints_some(repo, f, mine)), None) or (
@@ -371,5 +423,8 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         "unknown_ci": [],
         # the build tool commands whose build file this stack read for its linter: understood, not opaque
         "ci_followed": [c for c in commands if (maven and ran(c, {"mvn", "mvnw"})) or (gradle and ran(c, {
-            "gradle", "gradlew"}))],
+            "gradle", "gradlew"}))] + list(dict.fromkeys(android_lint)),
+        # Android Lint told not to fail the build reports only
+        "linter_never_fails": f"{lint_off} sets abortOnError false, so Android Lint never fails the build"
+        if lint_off and linter == "Android Lint" else None,
     }

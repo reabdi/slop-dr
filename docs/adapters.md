@@ -9,7 +9,9 @@ that knowledge. Adding one means adding a folder; the core needs no change.
 | Component | `adapters/components/<kind>/` | How one kind of software is verified: its map files, its harness, how to drive it |
 
 Before you start, read an existing adapter of the same type. `adapters/stacks/python/` and
-`adapters/components/ui/` are the shortest complete examples.
+`adapters/components/ui/` are the shortest complete examples. The stacks are `python`,
+`typescript`, `go`, `rust`, and `generic`; a language's compiler-as-type-checker (Go, Rust) is
+shown in `go/` and `rust/`.
 
 ## Three rules for every adapter
 
@@ -86,6 +88,7 @@ component's files, and `banned_api_rules` for the ones marked as a banned-API li
 
 | `scopes` | dict, optional | Per tool, where its config was found and the scope that config states (paths or package names). The core uses it to credit the tool only to components the scope reaches. See the Python adapter. |
 | `unknown` | list, optional | Which of `"typechecker"` and `"boundaries"` this stack cannot detect at all. Those checks are then not applicable unless the tool is declared in the component's `tools`. |
+| `idle_ci` | dict, optional | Per `"linter"` or `"typechecker"`, why no gating CI runs it when a workflow that gates no change (tags, manual, schedule) would: the in-CI fail detail. See the Rust adapter. |
 
 The core turns these facts into the [layer 1 and 2 checks](audit-checks.md). You do not write
 checks for a stack.

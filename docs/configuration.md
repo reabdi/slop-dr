@@ -82,6 +82,7 @@ misspelt key cannot pass CI while the audit rejects it. They reject an unknown `
 | `components` | list | `[]` | The components of the repo. See below. |
 | `checks` | list | `[]` | The lint and type-check commands the ratchet runs. See below. |
 | `exclude` | list of strings | `[]` | [Path globs](#path-globs) for files kept out of scope: model weights, data, vendored or generated code, test fixtures. The audit, the ratchet (`check`, `baseline`, `tighten`, and the suppression scan), `slopdr prove plan`, `slopdr garden`, and vendor's [drafted install steps](commands.md#drafted-install-steps) all skip matching files. `prove plan` still lists changed files under `.slop-dr/` and `.claude/skills/verify-*`. A drafted config carries the folders drafting left out (see [drafting](audit-checks.md#how-the-config-is-drafted)). Widening it is reported as a [guardrail change](commands.md#guardrail-changes), `exclude widened: <globs>`. `slopdr` commands reject anything but a list of non-empty strings. |
+| `enforce_patterns` | list of strings | `[]` | Names of [observed suppression patterns](audit-checks.md#observed-suppression-patterns) (`test-skip-py`, `test-xfail-py`, `test-only-js`, ...) that fail the ratchet like any other pattern: a count above the baseline prints `NEW VIOLATIONS suppressions <name>` and exits 1. Record the existing ones first with `python3 .slop-dr/bin/check.py baseline --tool suppressions --rule <name>`. Dropping a name is reported as a [guardrail change](commands.md#guardrail-changes), `enforced pattern dropped: <name>`. The base branch's vendored `check.py` must know the key (an older copy refuses it as unknown), so merge the upgrade's re-vendor first, then add the key. |
 | `revert_window` | number | `200` | How many recent commits the audit reads to compute the revert rate and the verified-commits metric, and how many commits on the base ref the risk tier reads for its circuit breaker. `tier.py` requires a positive integer. |
 | `guardrail_changes` | string | `"observe"` | What the ratchet does when a change weakens the guardrail itself (a check entry removed or changed, a suppression pattern removed or loosened, a file in `.slop-dr/bin/` or the vendored workflow changed, a custom checker or ast-grep rule under `.slop-dr/checkers/` or `.slop-dr/rules/` changed, or a file a check command names changed). `"observe"` prints each `GUARDRAIL CHANGED` line and a note, and does not change the exit code; `"enforce"` also exits 1, with a closing line on how an intended change lands. See [guardrail changes](commands.md#guardrail-changes). |
 | `tier` | object | see below | The risk tier's settings. See [`tier`](#tier). |
@@ -236,6 +237,9 @@ Rules, checked when the config loads (a broken entry is a config error):
   joined by ` → ` or ` -> `:
   ``.github/workflows/ci.yml:40 `mise run lint` → mise.toml:12 `eslint .` ``. An arrow inside
   backquotes, or not followed by a `<file>:<line>`, is plain text.
+- A quote that holds a backquote goes in double backquotes, as in Markdown:
+  ```CLAUDE.md:34 `` No `print()` in `src/` `` ```. A backquote escaped with a backslash is refused
+  with that advice, in a declaration and in a hunt entry.
 - `by` is `agent` or `person`.
 - `date` is a real date, `YYYY-MM-DD`.
 

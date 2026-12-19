@@ -45,6 +45,7 @@ from slopdr.adapters.scripts import (
     _repo_of,
     _script,
     known_dir,
+    unread_dir,
 )
 from slopdr.adapters.shell import (
     _bare,
@@ -200,6 +201,9 @@ def opaque_commands(repo: Path, files: list[str], runs: list[tuple[str, str, str
                     away.append((wf, seg))
                 else:
                     out.append((not touches, wf, seg))
+            elif owned and unread_dir(cwd) and any(runs_token(seg, r) and any(f.endswith(e) for f in owned)
+                                                   for r, e in TEST_RUNNERS):
+                tests_only.append((wf, seg))  # a test run in a folder the audit cannot place (test_gate)
             elif owned and (view := tool_at(seg, "vitest")) and cwd != LOST and test_files(owned) and holds(
                     known_dir(posixpath.normpath(cwd or "."))) and vitest_scope(repo, listed, view, cwd, owned) is None:
                 tests_only.append((wf, seg))  # which projects it runs is not read

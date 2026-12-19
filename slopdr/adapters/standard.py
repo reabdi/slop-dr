@@ -18,7 +18,13 @@ from slopdr.adapters.ci_files import (
 )
 from slopdr.adapters.core import ENCODE, Check, component_roots, in_dir, lookup_dirs
 from slopdr.adapters.evidence import advisory_runs
-from slopdr.adapters.follow import NEXT_CONFIGS, _next_build, is_ratchet, ratchet_runs
+from slopdr.adapters.follow import (
+    NEXT_CONFIGS,
+    _next_build,
+    follow_scripts,
+    is_ratchet,
+    ratchet_runs,
+)
 from slopdr.adapters.github import shown
 from slopdr.adapters.opaque import (
     AWAY_WHY,
@@ -80,6 +86,12 @@ JS_PARSES = re.compile(r"\bparse(?:Sync|Module|Script)?\(|\.createSourceFile\(|\
 JS_READS = re.compile(r"\breadFile(?:Sync)?\(")
 JS_FAILS = re.compile(r"process\.exit\(\s*(?!0?\s*\))|process\.exitCode\s*=\s*(?!0\b)")
 JS_SOURCE = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".vue", ".svelte")
+# A Python lint script that matches regular expressions over the files of one extension it walks for (`rglob("*.rs")`,
+# `suffix == ".rs"`): a project rule over that language's source, as a parser-based checker is over Python's
+PY_PATTERN = re.compile(r"\bre\.(?:search|match|fullmatch|finditer|findall|compile)\(")
+PY_EXT = re.compile(r"""['"](?:\*\*/)?\*?(\.[A-Za-z][A-Za-z0-9]{0,4})['"]""")
+NOT_CODE = {".md", ".mdx", ".rst", ".txt", ".json", ".toml", ".yaml", ".yml", ".lock", ".cfg", ".ini", ".html",
+            ".csv", ".xml", ".log", ".svg", ".png", ".patch", ".diff"}
 
 
 def _raises_on_findings(text: str) -> bool:
@@ -108,6 +120,10 @@ def _checker(text: str) -> tuple[str, ...] | None:
     if JS_PARSER.search(text) and JS_PARSES.search(text) and JS_READS.search(text) and JS_FAILS.search(
             _outside_catch(text)):
         return JS_SOURCE
+    exts = tuple(dict.fromkeys(e.lower() for e in PY_EXT.findall(text) if e.lower() not in NOT_CODE))
+    if exts and PY_PATTERN.search(text) and PY_READS.search(text) and PY_WALKS.search(text) and (
+            PY_FAILS.search(text) or PY_EXITS_WITH.search(text) and re.search(r"\breturn\s+[1-9]", text)):
+        return exts  # ponytail: every code extension the script names, not only those it walks for
     return None
 
 
@@ -144,15 +160,15 @@ def checker_scripts(runs: list[tuple[str, str, str | None]] | None, owned: list[
     script itself is not a target (its own `scripts/`); the parser must be the component's stack's language (a TS
     parser over the frontend says nothing of a Rust crate's stray .js files)."""
     want = {"python": (".py", ".pyi"), "typescript": JS_SOURCE}.get(stack or "")
-    if want is None:
-        return []
     repo = _repo_of(files) if files is not None else None
     if repo is None or not owned or not runs:
         return []
     listed = _listed(files)
     known = listed | _dirs(files)
     out = []
-    for wf, cmd, cwd in runs:
+    # what CI runs through scripts, task runners and `pre-commit run` (a `repo: local` hook's entry) counts too
+    followed = [(wf, c, d) for wf, cmd, cwd in runs for c, d in follow_scripts(repo, [(cmd, cwd)], files=files)]
+    for wf, cmd, cwd in dict.fromkeys(followed):
         for seg in segments(cmd):
             for words, _ in stages(seg):
                 first = posixpath.basename(words[0])
@@ -163,7 +179,10 @@ def checker_scripts(runs: list[tuple[str, str, str | None]] | None, owned: list[
                     continue
                 lines, _ = _script(repo, path, shell=False)
                 kinds = _checker("\n".join(lines)) if lines is not None else None
-                if kinds != want:
+                # a parser checker must be of the stack's language; a pattern one is scoped by the extensions it
+                # names (and a Python or TypeScript component's own)
+                if kinds is None or kinds != want and (kinds in ((".py", ".pyi"), JS_SOURCE)
+                                                       or want is not None and not set(kinds) & set(want)):
                     continue
                 if {"--check", "--verify"} & set(words) and GENERATOR_WRITES.search("\n".join(lines)):
                     continue  # a generator's drift check (`generate-script-api.js --check`), no rule
@@ -247,6 +266,15 @@ def standard_checks(component: dict, facts: dict, ci: str, owned: list[str] | No
             hit := LINTER_HOOK_REPO.search(hooks)) and (hook := next(
             (wf for wf, cmd, _ in runs or [] if runs_token(cmd, "pre-commit run")), None)):
         via_ci["linter"] = (f"{next(g for g in hit.groups() if g)} (a pre-commit hook)", hook, False)
+    # a known tool CI runs where it cannot fail (`mypy src || true`, `--exit-zero`) is still configured with its
+    # defaults; it gates nothing, so the in-CI check (which reads the masked run as `true`) stays a fail, and its
+    # --strict counts for nothing
+    masked = [(wf, cmd[len("true # "):], cwd) for wf, cmd, cwd in runs or [] if cmd.startswith("true # ")]
+    masked_hits = {key: (hit[0], hit[1] + ", where it cannot fail", False)
+                   for key, found, miss in (("linter", linter, l_miss), ("typechecker", typechecker, tc_miss))
+                   if masked and not found and not miss and key not in via_ci
+                   and (hit := ci_tool(component, tokens[key], masked, owned, files))}
+    via_ci.update(masked_hits)
     # a CI-only type checker run with its own --strict is strict (mypy and tsc both take the flag)
     ci_strict = via_ci.get("typechecker", (None, None, False))[2]
     linter = linter or via_ci.get("linter", (None,))[0]
@@ -384,6 +412,11 @@ def standard_checks(component: dict, facts: dict, ci: str, owned: list[str] | No
                           if tool_at(seg, t) is not None and command_reaches(seg, cwd, t, owned, files)])):
         skips["typechecker"] = (f"CI runs the type checker only in steps marked continue-on-error "
                                 f"({'; '.join(dict.fromkeys(soft))}), which never fail the build")
+    if typechecker and not in_ci["typechecker"] and "typechecker" not in skips and "typechecker" in masked_hits \
+            and not blind and not facts.get("other_ci"):
+        tool, where = masked_hits["typechecker"][:2]
+        skips["typechecker"] = (f"CI runs {tool} only where it cannot fail ({where.removesuffix(', where it cannot fail')}"
+                                ": `|| true` or an exit-zero flag), which never fails the build")
     # Builds the audit reads that type-check less than the component, when no workflow step's own command
     # holds the check (one a package script runs does not). ponytail: a script such a step runs could still run tsc
     steps = {seg for _, wf in (workflows(repo, files) if repo else []) for cmd, _ in wf["runs"] + wf["conditional_runs"]
@@ -484,13 +517,13 @@ def standard_checks(component: dict, facts: dict, ci: str, owned: list[str] | No
              t.split()[0] != linter, t.split()[0] not in ("pre-commit", "prek"))), repo) + (
              f"; {fixes}, so fixable violations never fail it" if fixes else ""),
          unbacked.get("linter") or never or skips.get("linter") or ci_misses["linter"]
-         or f"no CI workflow runs {linter}{none_reaches}",
+         or facts.get("idle_ci", {}).get("linter") or f"no CI workflow runs {linter}{none_reaches}",
          "Add the linter to a CI workflow, as the stack's scaffold.md describes."),
         ("l2.typechecker_in_ci", 2, 2, in_ci["typechecker"],
          tc_na or (None if typechecker else no_tc),
          _ci_detail("the type checker runs in CI", ci, reaching(tokens["typechecker"]), repo),
          unbacked.get("typechecker") or skips.get("typechecker") or ci_misses["typechecker"]
-         or f"no CI workflow runs {typechecker}{none_reaches}",
+         or facts.get("idle_ci", {}).get("typechecker") or f"no CI workflow runs {typechecker}{none_reaches}",
          "Add the type checker to a CI workflow, as the stack's scaffold.md describes."),
         # strict judges the config only: a component CI never type-checks already fails l2.typechecker_in_ci
         ("l2.typechecker_strict", 2, 3, facts["strict"] or ci_strict, strict_na,
@@ -502,7 +535,7 @@ def standard_checks(component: dict, facts: dict, ci: str, owned: list[str] | No
          "Turn on the type checker's strict mode, as the stack's scaffold.md describes."),
         ("l2.custom_rules_present", 2, 3, facts["custom_rules"] or bool(checkers), None,
          "project-specific lint rules exist" if facts["custom_rules"] or not checkers else
-         f"a repo checker script CI runs parses this component's source and fails on a finding ({checkers[0]})",
+         f"a repo checker script CI runs reads this component's source and fails on a finding ({checkers[0]})",
          "no project-specific rules found for this component",
          f"Encode a recurring review finding as a custom lint rule with {ENCODE}."),
     ]

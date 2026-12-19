@@ -108,10 +108,10 @@ class KindsTest(unittest.TestCase):
                           "core/pyproject.toml": "[project]\nname = 'core'\n", "core/core/__init__.py": ""})
         self.assertNotIn("no_boundaries", kinds(audit.run_audit(repo, write=False)))
 
-    def test_prose_rules_capped_at_three(self):
+    def test_every_prose_rule_is_listed_outside_the_caps(self):
         rules = "".join(f"- Never call api{i} directly.\n" for i in range(5))
         found = kinds(audit.run_audit(make_repo(vocab({**BASE, "CLAUDE.md": "# Rules\n\n" + rules})), write=False))
-        self.assertEqual([f["evidence"] for f in found["prose_rule"]], ["CLAUDE.md:3", "CLAUDE.md:4", "CLAUDE.md:5"])
+        self.assertEqual([f["evidence"] for f in found["prose_rule"]], [f"CLAUDE.md:{n}" for n in range(3, 8)])
         self.assertIn("Never call api0 directly.", found["prose_rule"][0]["text"])
 
     def test_suppression_hot_spots(self):
@@ -130,7 +130,7 @@ class KindsTest(unittest.TestCase):
                           "warn_return_any = false\n", f"{name}/{name}/__init__.py": noisy})
         result = audit.run_audit(make_repo(files), write=False)
         # A gate that never runs (group 1) is never cut by the caps
-        capped = [f for f in result["findings"] if not findings._gate_line(f)]
+        capped = [f for f in result["findings"] if not findings._gate_line(f) and f["kind"] != "prose_rule"]
         self.assertLessEqual(len(capped), 10)
         for kind, found in kinds({"findings": capped}).items():
             self.assertLessEqual(len(found), 3, kind)

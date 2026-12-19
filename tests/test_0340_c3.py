@@ -107,9 +107,8 @@ class ProseRuleTest(unittest.TestCase):
         return [f["evidence"] for f in findings(vocab({"AGENTS.md": self.AGENTS, "a.py": "x = 1\n"}), PY_ROOT, "prose_rule")]
 
     def test_slogans_are_dropped_and_firm_rules_lead(self):
-        # lines 1 and 3 are slogans; 13 (do not + code span) and 11 (in sync) lead, then the first rule naming a file
-        # (a rule naming code ranks above one that names none); "in sync" names no construct
-        self.assertEqual(self.got(), ["AGENTS.md:13", "AGENTS.md:7", "AGENTS.md:9"])
+        # lines 1 and 3 are slogans; "in sync" (11) names no construct; every rule is listed, in file order
+        self.assertEqual(self.got(), ["AGENTS.md:7", "AGENTS.md:9", "AGENTS.md:13"])
 
 
 NO_TOOLS_CHECKS = {"l2.linter_configured": "fail", "l2.linter_in_ci": "na", "l2.typechecker_configured": "fail",

@@ -11,7 +11,8 @@ class ClippyCommentFirstTest(unittest.TestCase):
     """A disallowed-methods list whose first entry follows a comment line is read."""
 
     def banned(self, toml):
-        got = facts_of("generic", {**RUST, "clippy.toml": toml}, APP)
+        got = facts_of("generic", {**RUST, "clippy.toml": toml, ".cargo/config.toml": '[build]\nrustflags = ["-Dwarnings"]\n'},
+                       APP)
         return got["banned_api"], got["custom_rules"]
 
     def test_comment_before_first_entry(self):

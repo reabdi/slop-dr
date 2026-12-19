@@ -79,6 +79,11 @@ B. **Ruff banned APIs and import-linter contracts (rung 2).** Ban a module or at
      ```
 
      Add an empty `__init__.py` to each folder it prints, then prove the contract again.
+   - **A `src/` layout.** import-linter imports the root package, so in a `src/` layout
+     `lint-imports` exits 1 with `Could not find package '<name>'` unless the package is
+     installed (`pip install -e .`). Otherwise run it as `PYTHONPATH=src lint-imports`, both in the
+     proof and in the Makefile target or CI step that runs it, so a contract that passes locally
+     does not fail in CI.
    - **Scope.** A contract covers only the packages it names: declaring it gives no boundary to
      other components, and the audit credits only components the contract reaches.
 
@@ -86,6 +91,14 @@ B. **Ruff banned APIs and import-linter contracts (rung 2).** Ban a module or at
    `PTH` rules for `os.path`, or `T20` for `print`): select it in the existing `[tool.ruff.lint]`
    config. Its message cannot be changed, so it cannot name the replacement; when the correction
    needs to name one, use a `banned-api` entry with a `msg`, or an ast-grep rule.
+
+   **One place may do what the ban forbids** (only the clock class reads the system time, only the
+   HTTP wrapper imports `requests`). Ruff's `banned-api` cannot exempt a class or a function;
+   its only exception is a `per-file-ignores` entry for the sanctioned file. When the repo
+   allows that, use it. When the repo forbids ignore entries, or the exception is one class in a
+   larger file, write the ban as an ast-grep rule (C) with the exception in the rule itself
+   (`not: inside:` the class, or the rule's `ignores:` globs), as the generic stack's
+   `scaffold.md` shows under "A rule with a sanctioned exception".
 
 C. **An ast-grep rule (rung 2)**, for patterns neither of the above can express. Follow the generic
    stack's `scaffold.md` exactly (rule file, `sgconfig.yml`, check entry, fixtures).
@@ -102,8 +115,12 @@ sees when the guardrail fires.
 ## Keep fixtures out of the repo's own checks
 
 The ratchet ignores `.slop-dr/`, but the repo's own `ruff check .` does not, so a committed bad
-fixture would fail the team's existing CI. Before committing fixtures, add `.slop-dr` to Ruff's
-exclude setting, in the file that holds Ruff's config:
+fixture would fail the team's existing CI. `slopdr vendor` (step 6 of encode) adds `.slop-dr` to
+Ruff's `extend-exclude` itself when `.slop-dr/rules/fixtures/` holds a `.py` file and the Ruff
+config Ruff reads at the root (`ruff.toml`, `.ruff.toml`, or `[tool.ruff]` in `pyproject.toml`)
+does not exclude it yet, and prints `added ".slop-dr" to Ruff's extend-exclude in <file>`. Commit
+that change with the fixtures. When the config already sets `extend-exclude`, vendor leaves it
+alone and prints a note instead; add the entry by hand:
 
 ```toml
 [tool.ruff]

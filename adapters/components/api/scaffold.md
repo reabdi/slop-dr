@@ -51,6 +51,7 @@ person which audit check stays a gap and why. The audit shows what remains.
 | What you could not do | What to register | Gaps that remain |
 |---|---|---|
 | Commit a contract (the framework cannot generate one, or the person declines) | `commands.verify`, `commands.doctor` | `l3.api_contract_present`, and the three checks that need a contract fail with it |
+| Commit a contract for a server on the standard library (`http.server`, Node's `http`): no framework generates one | `commands.verify`, `commands.doctor` | none: the audit reports the four contract checks as not applicable |
 | A drift check (no way to print the contract the code would produce) | the rest | `l3.api_contract_drift` |
 | Contract tests (the person declines adding one) | the rest | `l3.api_contract_tests` |
 | Start a server on this machine (it needs a database or a service you lack) | `commands.verify`, the drift check | no live exchanges; `prove` records operations as `unreachable` with `needs_backend` |

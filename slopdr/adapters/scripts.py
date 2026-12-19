@@ -221,3 +221,13 @@ def known_dir(cwd: str) -> str:
         return LOST
     parts = cwd.split("/")
     return "/".join(parts[:next(i for i, p in enumerate(parts + ["$"]) if "$" in p)]) or "."
+
+
+def unread_dir(cwd: str | None) -> bool:
+    """A working directory the audit cannot place at all (`${{ matrix.recipe.dir }}` from a matrix built at run
+    time, a `cd ~`): read unscoped it reaches every folder, but it is one folder, often another component's (the
+    checkout's root, `$GITHUB_WORKSPACE`, is read). LOST is not this: a run there is credited to nobody already."""
+    if not cwd or cwd == LOST or "$" not in cwd:
+        return False
+    rest = WORKSPACE_BARE.sub("", cwd, count=1).lstrip("/") if WORKSPACE_BARE.match(cwd) else cwd
+    return bool(rest) and known_dir(rest) == "."
