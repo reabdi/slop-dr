@@ -24,7 +24,8 @@ click and is hidden again after a reload") rather than quoting it.
 
 ## Running the tool
 
-When Claude Code loaded this skill it told you the skill's base directory. The Slop Doctor CLI
+The skill's base directory is the folder this `SKILL.md` is in; the agent that loaded the skill
+told you that folder or this file's path (Claude Code and Codex both do). The Slop Doctor CLI
 lives two levels above it, at `<skill base directory>/../../bin/slopdr`, and needs only
 Python 3.11 or newer. Run every command from the root of the target repository. For example, if
 the base directory is `/home/me/.claude/plugins/slop-dr/skills/prove`:
@@ -33,7 +34,11 @@ the base directory is `/home/me/.claude/plugins/slop-dr/skills/prove`:
 python3 /home/me/.claude/plugins/slop-dr/skills/prove/../../bin/slopdr prove plan --repo .
 ```
 
-Below, `slopdr` is shorthand for `python3 <skill base directory>/../../bin/slopdr`. The
+Below, `slopdr` is shorthand for `python3 <skill base directory>/../../bin/slopdr`.
+
+Other Slop Doctor skills are written below the way Claude Code invokes them, as
+`/slop-dr:<name>`. Codex lists the same skill as `slop-dr:<name>`: type `$` and its name, or pick
+it from `/skills`. The
 verification runner vendored into the repo is run directly as `python3 .slop-dr/bin/verify.py`.
 
 ## Before you start

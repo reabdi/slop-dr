@@ -26,7 +26,8 @@ guess at the same problem is more likely to weaken the rule than to fix it.
 
 ## Running the tool
 
-When Claude Code loaded this skill it told you the skill's base directory. The Slop Doctor CLI
+The skill's base directory is the folder this `SKILL.md` is in; the agent that loaded the skill
+told you that folder or this file's path (Claude Code and Codex both do). The Slop Doctor CLI
 lives two levels above it, at `<skill base directory>/../../bin/slopdr`, and needs only
 Python 3.11 or newer. Run every command from the root of the target repository. For example, if
 the base directory is `/home/me/.claude/plugins/slop-dr/skills/encode`:
@@ -35,7 +36,11 @@ the base directory is `/home/me/.claude/plugins/slop-dr/skills/encode`:
 python3 /home/me/.claude/plugins/slop-dr/skills/encode/../../bin/slopdr vendor --repo .
 ```
 
-Below, `slopdr` is shorthand for `python3 <skill base directory>/../../bin/slopdr`. The ratchet,
+Below, `slopdr` is shorthand for `python3 <skill base directory>/../../bin/slopdr`.
+
+Other Slop Doctor skills are written below the way Claude Code invokes them, as
+`/slop-dr:<name>`. Codex lists the same skill as `slop-dr:<name>`: type `$` and its name, or pick
+it from `/skills`. The ratchet,
 once vendored into the repo, is run directly as `python3 .slop-dr/bin/check.py`.
 
 ## Before you start
@@ -486,8 +491,8 @@ supported:
   `fmt_money` (float amounts are checked by the `no-float-money` rule)". Pass `--prose-removed`
   in step 8.
 
-Slop Doctor's hook will remind you about `/slop-dr:encode` after you edit the file; that reminder
-is expected here. Note the file's path, and the line the rule was on, for the ledger. Deleting or
+Under Claude Code, Slop Doctor's hook will remind you about `/slop-dr:encode` after you edit the
+file; that reminder is expected here. Note the file's path, and the line the rule was on, for the ledger. Deleting or
 adding lines moves the lines below them: when an entry in `.slop-dr/hunt.json` cites a line of
 this file below your edit, update its line number in the same change, or the audit drops that
 entry as stale.

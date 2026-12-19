@@ -116,6 +116,21 @@ slash commands need Claude Code.
 the hook run commands through a POSIX shell, and the suite does not pass there. On Windows use
 WSL.
 
+### Codex
+
+The same repository installs in the Codex CLI:
+
+```
+codex plugin marketplace add reabdi/slop-dr
+codex plugin add slop-dr@slop-dr
+```
+
+The five skills are the same files. Codex lists them as `slop-dr:audit` and so on: type `$audit`, or pick
+one from `/skills`, where Claude Code uses `/slop-dr:audit`. Two differences: the reminder hook that fires after a rules file is
+edited is not shipped for Codex, and `verify-init` still writes its per-component skill under
+`.claude/skills/`, which Codex does not list as a skill; `$prove` reads that file by path, so the
+flow works.
+
 ## What it changes in your repo
 
 Nothing until you adopt it. Everything it writes is a plain file you review and commit.

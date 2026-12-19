@@ -1,0 +1,36 @@
+{
+  "name": "slop-dr",
+  "version": "0.40.0",
+  "description": "Examines a repository, installs real guardrails into it, and keeps them healthy.",
+  "author": {
+    "name": "slop-dr contributors"
+  },
+  "license": "MIT",
+  "homepage": "https://github.com/reabdi/slop-dr",
+  "repository": "https://github.com/reabdi/slop-dr",
+  "keywords": [
+    "code-quality",
+    "linting",
+    "verification",
+    "ci",
+    "agents"
+  ],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Slop Doctor",
+    "shortDescription": "Audit a repo's guardrails and turn prose rules into checks",
+    "longDescription": "Slop Doctor scores a repository against four layers of agent guardrails, turns one correction at a time into a deterministic check with a ratchet in CI, sets up verification per component, and produces evidence for a pull request.",
+    "developerName": "slop-dr contributors",
+    "category": "Coding",
+    "capabilities": [
+      "Interactive",
+      "Read",
+      "Write"
+    ],
+    "defaultPrompt": [
+      "Audit this repository's guardrails.",
+      "Turn this correction into a check."
+    ],
+    "websiteURL": "https://github.com/reabdi/slop-dr"
+  }
+}

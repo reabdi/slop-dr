@@ -22,6 +22,16 @@ class CliTest(unittest.TestCase):
         market = json.loads(Path(".claude-plugin/marketplace.json").read_text())
         self.assertEqual([p["name"] for p in market["plugins"]], ["slop-dr"])
 
+    def test_codex_manifest_matches_claude_manifest(self):
+        claude = json.loads(Path(".claude-plugin/plugin.json").read_text())
+        codex = json.loads(Path(".codex-plugin/plugin.json").read_text())
+        for key in ("name", "version", "description"):
+            self.assertEqual(codex[key], claude[key])
+        self.assertEqual(codex["skills"], "./skills/")
+        self.assertNotIn("hooks", codex)  # a plugin with hooks cannot be listed in the Codex directory
+        market = json.loads(Path(".agents/plugins/marketplace.json").read_text())
+        self.assertEqual([p["name"] for p in market["plugins"]], ["slop-dr"])
+
     def test_unknown_command_exits_2(self):
         out = subprocess.run([sys.executable, "bin/slopdr", "nope"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 2)

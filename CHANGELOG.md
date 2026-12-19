@@ -6,6 +6,12 @@ while the version is below 1.0, a minor version may change behaviour.
 When the vendored scripts change, target repos should re-run `slopdr vendor`. Entries that
 require this say so.
 
+## Unreleased
+
+- **Codex.** The repository now also installs as a Codex CLI plugin (`.codex-plugin/plugin.json`,
+  `.agents/plugins/marketplace.json`). The skills are shared; their text no longer assumes Claude Code.
+  The reminder hook is Claude Code only.
+
 ## 0.40.0
 
 This release follows the first outside measure of the audit. Three independent judges from other model families
