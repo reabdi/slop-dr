@@ -39,13 +39,27 @@ def hops(evidence: str) -> list[str]:
     """The hops of an evidence chain, `a.yml:5 \\`mise run lint\\` → mise.toml:12 \\`eslint .\\``: each starts with
     its `<file>:<line>`. An arrow inside backquotes, or not followed by a `<file>:<line>`, is part of the text."""
     out, cur = [], ""
-    for i, piece in enumerate(re.split(r"(`[^`]*`)", evidence)):  # odd pieces are backquoted
+    for i, piece in enumerate(re.split(r"(``.+?``|`[^`]*`)", evidence)):  # odd pieces are backquoted
         bits = [piece] if i % 2 else HOP.split(piece)
         cur += bits[0]
         for b in bits[1:]:
             out.append(cur.strip())
             cur = b
     return out + [cur.strip()]
+
+
+# a quoted snippet: `text`, or ``text`` (as in Markdown) for one that holds a backquote, `` a `b` c ``
+SNIPPET = re.compile(r"``[ ]?(.+?)[ ]?``|`([^`]+)`")
+ESCAPED_TICK = "\\`"
+ESCAPED_WHY = ("a backquote cannot be escaped with a backslash: quote a snippet that holds backquotes in double "
+               "backquotes (``No `print()` here``), or quote a part of the line without one")
+
+
+def snippets(text: str) -> list[str]:
+    """The snippets an evidence text quotes, in order."""
+    return [m[1] or m[2] for m in SNIPPET.finditer(text)]
+
+
 TOP_DEFAULTS = {"checks": [], "revert_window": 200, "reviewed": True, "guardrail_changes": "observe", "exclude": []}
 GUARDRAIL_MODES = ("observe", "enforce")
 # Not in TOP_DEFAULTS, so a drafted config carries no tier block.
@@ -122,7 +136,9 @@ def _component_with_defaults(comp: dict) -> dict:
         if not (isinstance(d["evidence"], str) and EVIDENCE.match(d["evidence"])):
             fail(f"{where}: \"evidence\" must start with <file>:<line>, such as \".circleci/config.yml:41 runs "
                  "`npm run lint`\"")
-        if not all(re.search(r"`[^`]+`", h) for h in hops(d["evidence"])):
+        if ESCAPED_TICK in d["evidence"]:
+            fail(f"{where}: \"evidence\": {ESCAPED_WHY}")
+        if not all(snippets(h) for h in hops(d["evidence"])):
             fail(f"{where}: \"evidence\" must quote what each cited line says in backquotes, such as "
                  "\".circleci/config.yml:41 runs `npm run lint`\", so the audit can re-check it")
         if d["by"] not in ("agent", "person"):
@@ -235,6 +251,9 @@ def load_config(repo: Path) -> dict:
     x = cfg["exclude"]
     if not (isinstance(x, list) and all(isinstance(g, str) and g for g in x)):
         raise ConfigError(f"{CONFIG_PATH}: \"exclude\" must be a list of non-empty strings")
+    x = cfg.get("enforce_patterns", [])
+    if not (isinstance(x, list) and all(isinstance(n, str) and n for n in x)):
+        raise ConfigError(f"{CONFIG_PATH}: \"enforce_patterns\" must be a list of suppression pattern names")
     cfg["tier"] = _tier_with_defaults(cfg.get("tier", {}))
     cfg["garden"] = _garden_with_defaults(cfg.get("garden", {}))
     for i, entry in enumerate(cfg["checks"] if isinstance(cfg["checks"], list) else []):

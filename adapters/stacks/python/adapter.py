@@ -719,6 +719,13 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     if not linter and rye_lint:
         linter = "ruff"
     hooks = [h for d in dirs if (text := read(d, ".pre-commit-config.yaml")) is not None for h in _hooks(text)]
+    # a pre-commit hook that runs mypy on the component's files configures it, with its args (its defaults with
+    # none), as pyproject would; whether CI runs it is the in-CI check's question (CI running pre-commit)
+    mypy_hook = typechecker is None and not tc_off and any(
+        _hook_runs(hook, ["mypy"]) and _reaches(scope, owned_py) and _entry_reaches(hook, owned_py, files)
+        for hook, scope in hooks)
+    if mypy_hook:
+        typechecker = judge = "mypy"
     strict_source = f"{judge} strict mode, configured beside ty" if judge != typechecker else None
     if typechecker == "mypy" and not strict:
         # `--strict` where mypy is invoked counts for the files that invocation reaches: a CI command, a recipe of a
@@ -740,6 +747,21 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
              and _entry_reaches(hook, reach, files)),
             None)
         strict = strict_source is not None
+    strict_py = py  # the files strict is judged on: the package's alone when only its overrides are strict
+
+    def _own_package(py: list[str]) -> tuple[str, list[str]] | None:
+        """(import name, its files among py) of the package the nearest pyproject.toml's `[project] name`
+        names (`My-Lib` is `my_lib`): a folder of that name holding `__init__.py`, at the root, under `src/` or
+        anywhere below. None when there is no such name or folder."""
+        name = next((n for d in dirs if isinstance(n := _dig(toml(d, "pyproject.toml"), "project", "name"), str)), None)
+        if not name:
+            return None
+        mod = re.sub(r"[-.]+", "_", name).lower()
+        roots = {f[:-len("/__init__.py")] for f in py if f.endswith(f"{mod}/__init__.py")
+                 and posixpath.basename(posixpath.dirname(f)) == mod}
+        top = min(roots, key=lambda r: r.count("/"), default=None)
+        got = [f for f in py if top and f.startswith(top + "/")]
+        return (mod, got) if got else None
     if typechecker == "mypy" and not strict and py and overrides:
         # overrides that turn strict on, when together they cover every file of the component mypy checks
         # ponytail: `strict = true` in an override makes mypy's whole run strict; only its own modules are credited
@@ -748,6 +770,13 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         if on and all(any(_module_match(p, f) for p in on) for f in py):
             strict = True
             strict_source = f"{overrides[0]}'s mypy override for {', '.join(hit)} turns strict on"
+        elif on and (pkg := _own_package(py)) and all(any(_module_match(p, f) for p in on) for f in pkg[1]):
+            # the overrides cover the package the project ships (its tests, examples and scripts aside): the
+            # component's code is strict. ponytail: the package by the project's name, not by its build backend
+            strict, strict_py = True, pkg[1]
+            named = ", ".join(p for p in on if any(_module_match(p, f) for f in pkg[1]))
+            strict_source = (f"{overrides[0]}'s mypy override for {named} turns strict on for the package {pkg[0]}; "
+                             "the component's other files are not strict")
     linter_ignored = None
     if linter == "ruff" and owned_py:
         # ruff's exclude / extend-exclude, relative to the config's folder (gitignore-like, as ty's): a component
@@ -788,11 +817,11 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
             strict = False
             strict_detail = (f"mypy strict is on {on}, but {s_over[0]}'s mypy section switches strict flags back "
                              f"off: {', '.join(s_over[2])}")
-        elif strict and py and (relaxed := _relaxed(s_over[1], py)):
+        elif strict and py and (relaxed := _relaxed(s_over[1], strict_py)):
             (pattern, flag), n = relaxed
             strict = False
             strict_detail = (f"mypy strict is on {on}, but its override for {pattern} sets {flag} = "
-                             f"{str(RELAX[flag]).lower()} for {n} of this component's {len(py)} files")
+                             f"{str(RELAX[flag]).lower()} for {n} of this component's {len(strict_py)} files")
     boundaries, b_scope = _first(boundaries_at(d) for d in dirs) or (False, None)
     tidy = ["lint", "flake8-tidy-imports", "banned-api"]
     credited = ast_grep_rules(repo, files, owned_files(files, component, owned))
@@ -920,7 +949,7 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     return {
         "nested": nested,
         "linter": linter,
-        "typechecker": typechecker,
+        "typechecker": "mypy (a pre-commit hook)" if mypy_hook else typechecker,
         "strict": strict,
         "boundaries": boundaries,  # the tool name when found
         "banned_api": banned,

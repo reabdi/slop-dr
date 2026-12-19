@@ -155,7 +155,7 @@ LANGUAGES = {".kt": "kotlin", ".kts": "kotlin", ".java": "java", ".scala": "scal
              ".tf": "terraform"}
 DRAFT_MIN_FILES = 5
 # languages drafted with a stack of their own; every other one is drafted with the generic stack
-DRAFT_STACKS = ("python", "typescript", "go")
+DRAFT_STACKS = ("python", "typescript", "go", "rust")
 DRAFT_MAX_DIRS = 8
 DRAFT_MIN_ROOT = 3  # fewer source files of its stack, beside other components, and the root is no component
 DRAFT_BUILD_FILES = {"package.json", "go.mod", "Cargo.toml", "pyproject.toml", "setup.py", "setup.cfg"}
@@ -593,7 +593,7 @@ def _stale(repo: Path, listed: set[str], evidence: str, cid: str) -> str | None:
         near = "\n".join(lines[max(0, n - 1 - DECLARED_WINDOW):n + DECLARED_WINDOW])
         # a hunt claim's snippet must still end where it did: `cargo test` is gone once the line reads
         # `cargo test --locked` (the fix), though it is still a substring
-        missing = [cmd for cmd in re.findall(r"`([^`]+)`", hop[m.end():]) if cmd not in near or cid == "hunt" and not
+        missing = [cmd for cmd in config.snippets(hop[m.end():]) if cmd not in near or cid == "hunt" and not
                    re.search(re.escape(cmd) + r"(?![^\S\n]+-|[\w-])", near)]
         if missing:
             return f"`{missing[0]}` is not within {DECLARED_WINDOW} lines of {path}:{n}"
@@ -771,7 +771,9 @@ def _draft_languages(files: list[str], drafted: list[dict], adapters: dict) -> l
             continue
         owner = config.component_for(f, drafted)
         # a generic root is a root crate (draft): its own code is its Rust, other languages in it are drafted apart
-        reads = ["*.rs"] if owner is not None and owner["stack"] == "generic" and owner["paths"] == ["**"] \
+        # a crate's other files (C examples, Lua resources) are its own: a Rust component reads them all, as generic did
+        reads = ["*.rs"] if owner is not None and owner["stack"] in ("generic", "rust") and owner["paths"] == ["**"] \
+            else ["*"] if owner is not None and owner["stack"] == "rust" \
             else adapters[owner["stack"]].meta["source_globs"] if owner is not None else []
         if owner is not None and any(fnmatch.fnmatchcase(posixpath.basename(f), g) for g in reads):
             parts = f.split("/")[:-1]
@@ -1569,7 +1571,9 @@ def draft(repo: Path, files: list[str], adapters: dict) -> dict:
                 pairs.append((parent, stack(top(langs(parent))), [f"{parent}/**"] if split else
                               [f"{d}/**" for d in ds]))
             else:
-                pairs += [(d, stack(top(langs(d))), [f"{d}/**"]) for d in ds]
+                # a crate whose code is mostly C or shell (a build.sh and dummy.c beside its one .rs) is still Rust
+                pairs += [(d, stack("rust") if stack(top(langs(d))) == "generic" and "Cargo.toml" in here.get(d, set())
+                           else stack(top(langs(d))), [f"{d}/**"]) for d in ds]
         # Packages one parent folds into one component named for it, listing a glob per package: vendored ones
         # (external-crates/*), and, past DRAFT_MAX_SPLIT, the largest set of published packages of one
         # stack that share their tooling (74 providers and bridges under packages/*).
@@ -1646,7 +1650,7 @@ def draft(repo: Path, files: list[str], adapters: dict) -> dict:
         for d, s, paths in pairs:
             name = posixpath.basename(d)
             if d in mixed:
-                comps += [{"name": name, "stack": "generic", "paths": [f"{d}/**", *mixed[d][1]]},
+                comps += [{"name": name, "stack": stack("rust"), "paths": [f"{d}/**", *mixed[d][1]]},
                           {"name": f"{name}-python", "stack": "python", "paths": mixed[d][0]}]
             else:
                 comps.append({"name": name, "stack": s, "paths": paths})
@@ -1665,6 +1669,8 @@ def draft(repo: Path, files: list[str], adapters: dict) -> dict:
         for f in code:
             if config.component_for(f, comps) is None and stack(_lang(f)) != "generic":
                 rest[_lang(f)] = rest.get(_lang(f), 0) + 1
+        if "." not in crates:  # Rust outside a root crate is drafted by its language below
+            rest.pop("rust", None)
         root = None
         if rest:
             # the stack of the root's own build file when it has code, else the more common one
@@ -1672,7 +1678,7 @@ def draft(repo: Path, files: list[str], adapters: dict) -> dict:
             root = {"name": "root", "stack": top({k: rest[k] for k in at_root} or rest), "paths": ["**"]}
         elif "." in crates and any(_lang(f) == "rust" and config.component_for(f, comps) is None for f in code):
             # a root crate (a [package] in the root Cargo.toml) with no other stack's code around it is the root
-            root = {"name": "root", "stack": "generic", "paths": ["**"]}
+            root = {"name": "root", "stack": stack("rust"), "paths": ["**"]}
         # Go files inside another stack's component (a frontend/assets.go, a ui/*.go: embed
         # shims) are code of the Go module whose go.mod is nearest above them, when it is a drafted Go component
         embeds = set()  # the root's, added again once its paths are drafted
@@ -1702,7 +1708,7 @@ def draft(repo: Path, files: list[str], adapters: dict) -> dict:
         config_only = []
         if root and others:
             # a root crate owns its Rust; the scripts around it (ci/, pkg/) stay with no component
-            root["paths"] = _root_paths([f for f in code if root["stack"] != "generic" or _lang(f) == "rust"],
+            root["paths"] = _root_paths([f for f in code if root["stack"] not in ("generic", "rust") or _lang(f) == "rust"],
                                         others) + sorted(embeds)
             # a root whose own code is only tool config at the top (a prettier.config.mjs, reset.d.ts)
             # is no component: those files are excluded, but never a linter or type checker config the audit reads
@@ -1817,7 +1823,7 @@ def draft(repo: Path, files: list[str], adapters: dict) -> dict:
 
     # the root crate's component (the generic root, else the drafted `rust`) takes the crate's name
     crate = (_toml(repo / "Cargo.toml").get("package") or {}).get("name") if "." in crates else None
-    rooted = next((c["name"] for c in drafted["components"] if c["name"] == "root" and c["stack"] == "generic"),
+    rooted = next((c["name"] for c in drafted["components"] if c["name"] == "root" and c["stack"] in ("generic", "rust")),
                   "rust" if "rust" in names else None)
     if isinstance(crate, str) and rooted and crate not in names:
         rename(rooted, crate)
@@ -1990,6 +1996,7 @@ def _side(cell: dict | None) -> str:
 
 
 WEAK_FINDINGS = ("prose_rule", "suppressions")
+PROSE_SHOWN = 10  # ponytail: prose rules the default report lists before it gives the count; --full lists all
 # findings from an observed check (no level effect): never ranked above a scored gap
 OBSERVED_FINDINGS = ("unowned_package", "no_test_prompt")
 
@@ -2513,9 +2520,15 @@ def _markdown(result: dict, judgement: str, adopting: list[str] | None = None, f
     # everything, and --full shows it
     fold = not full
     if result.get("findings"):
+        shown, prose = result["findings"], [f for f in result["findings"] if f["kind"] == "prose_rule"]
+        if not full and len(prose) > PROSE_SHOWN:  # a long instruction file: the first ones, and the count
+            keep = {id(f) for f in prose[:PROSE_SHOWN]}
+            shown = [f for f in shown if f["kind"] != "prose_rule" or id(f) in keep]
         # a text that already ends with its citation is not cited twice
         out += ["## Findings", ""] + [f"- {_plain(f['text'])}" + ("" if _plain(f["text"]).endswith(
-            f"({f['evidence']})") else f" ({f['evidence']})") for f in result["findings"]] + [""]
+            f"({f['evidence']})") else f" ({f['evidence']})") for f in shown] + (
+            [(f"- {len(prose) - PROSE_SHOWN} more prose rules a check could enforce, {len(prose)} in all: "
+              f"`slopdr audit --full` lists every one")] if len(shown) < len(result["findings"]) else []) + [""]
     if result.get("enforced"):  # the repo's own guardrails the audit saw (findings._enforced_here)
         out += ["## Already enforced here", ""] + [f"- {e['text']} ({e['evidence']})" for e in result["enforced"]] + [""]
     shown, adopting_gaps = _split(result)

@@ -95,11 +95,11 @@ class ProseSnippetTest(unittest.TestCase):
                          "- Never call api0 directly.\n"}, PY_COMPS))
         self.assertEqual([f["evidence"] for f in got], ["AGENTS.md:5"])
 
-    def test_concrete_rules_take_the_three_places_first(self):
+    def test_every_rule_is_listed_in_file_order(self):
         rules = "".join(f"- Never call api{i} directly.\n" for i in range(3)) + "- Never import `app.dev`.\n"
         got = prose(run({**PY, "CLAUDE.md": rules}, PY_COMPS))
-        self.assertEqual(got[0]["evidence"], "CLAUDE.md:4")
-        self.assertEqual(len(got), 3)
+        self.assertEqual([f["evidence"] for f in got], [f"CLAUDE.md:{n}" for n in range(1, 5)])
+        self.assertEqual(got[3]["bans"], ["app.dev"])
 
     def test_the_finding_shape_is_kept_without_a_snippet(self):
         got = prose(run({**PY, "AGENTS.md": "- Never call api0 directly.\n"}, PY_COMPS))

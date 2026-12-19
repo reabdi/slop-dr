@@ -245,7 +245,7 @@ def command_reaches(cmd: str, cwd: str | None, token: str, owned: list[str], fil
     its working directory: a job's `working-directory` is not other packages'."""
     if cwd and "$" in cwd:
         return any(_under(f, k) for k in [known_dir(cwd)] for f in owned)
-    if token.startswith("cargo ") and (repo := _repo_of(files)) is not None:
+    if token.startswith(("cargo ", "cross ")) and (repo := _repo_of(files)) is not None:  # cross: cargo's CLI
         views = [view for seg in segments(cmd) if (view := tool_at(seg, token)) is not None]
         got = [_cargo_reaches(repo, list(view), cwd, token, owned, files) for view in views]
         if got and None not in got:  # None: no manifest read, judged by the working directory below
@@ -323,6 +323,66 @@ _CARGO_VALUED = {"--manifest-path", "-p", "--package", "--exclude", "--target", 
                  "--example", "--message-format", "-C"}
 
 
+# cargo's target selection flags (doc.rust-lang.org/cargo, "Target Selection") and what each picks
+TARGET_FLAGS = {"--lib": "lib", "--doc": "lib", "--bins": "bin", "--bin": "bin", "--examples": "example",
+                "--example": "example", "--tests": "tests", "--test": "test", "--benches": "benches",
+                "--bench": "bench", "--all-targets": "all"}
+# a file cargo discovers as a target on its own, by where it sits in the package
+AUTO_TARGET = re.compile(r"(?:(.*)/)?(?:src/(lib)\.rs|src/(main)\.rs|src/(bin)/[^/]+(?:\.rs|/main\.rs)"
+                         r"|(tests|benches|examples)/[^/]+(?:\.rs|/main\.rs))")
+_TARGETS: dict = {}
+_AUTO: dict = {}
+
+
+def _cargo_targets(listed: frozenset[str], d: str, manifest: dict) -> list[tuple[str, bool, bool]]:
+    """(kind, test, bench) of each target of the package at d: lib, bin, test, bench or example, with its
+    `test` and `bench` flags (lib and bins have both on, tests `test`, benches `bench`, examples neither), from the
+    manifest's target tables and cargo's auto-discovery (`autobins = false` and the like turn that off).
+    ponytail: the 2015 edition's rule that one explicit target of a kind stops discovery of that kind is not read"""
+    memo = _per_list(_TARGETS, listed, dict)
+    if d in memo:
+        return memo[d]
+    auto = _per_list(_AUTO, listed, dict)
+    if not auto:
+        for f in listed:
+            if m := AUTO_TARGET.fullmatch(f):
+                kind = next(g for g in m.groups()[1:] if g)
+                kind = {"main": "bin", "tests": "test", "benches": "bench", "examples": "example"}.get(kind, kind)
+                auto.setdefault(m[1] or ".", set()).add(kind)
+        auto.setdefault("\0", set())  # filled, even with no target anywhere
+    pkg = manifest.get("package") if isinstance(manifest.get("package"), dict) else {}
+    defaults = {"lib": (True, True), "bin": (True, True), "test": (True, False), "bench": (False, True),
+                "example": (False, False)}
+    out = []
+    for kind, table in (("lib", "lib"), ("bin", "bin"), ("test", "test"), ("bench", "bench"), ("example", "example")):
+        given = manifest.get(table)
+        for t in given if isinstance(given, list) else [given] if isinstance(given, dict) else []:
+            if isinstance(t, dict):
+                test, bench = defaults[kind]
+                out.append((kind, t.get("test", test) is True, t.get("bench", bench) is True))
+        on = pkg.get("autolib" if kind == "lib" else f"auto{table}s", True) is not False
+        if on and kind in auto.get(d, ()) and not (kind == "lib" and isinstance(given, dict)):
+            out.append((kind, *defaults[kind]))
+    memo[d] = out
+    return out
+
+
+def _selects(targets: list[tuple[str, bool, bool]], picked: set[str], token: str) -> bool:
+    """Whether a cargo command with these target selection flags builds one of the package's targets. With none,
+    check, build and clippy build the library and binaries, and a test run those, the tests and the examples (and
+    any target with `test = true`). A package whose targets cannot be read (no file names one) is taken as built."""
+    if not targets:
+        return True
+    if not picked:
+        if not any(w in token for w in ("test", "llvm-cov")):
+            picked = {"lib", "bin"}
+        else:
+            picked = {"lib", "bin", "test", "example", "tests"}
+    return "all" in picked or any(
+        kind in picked or "tests" in picked and test or "benches" in picked and bench
+        for kind, test, bench in targets)
+
+
 def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, owned: list[str],
                    files: list[str]) -> bool | None:
     """A cargo command reaches the files of the crates it builds: the package of the manifest where it runs (or
@@ -330,11 +390,19 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
     the packages named; and for check, build and clippy the crates those depend on by path. A crate is the nearest
     Cargo.toml with a [package] above a file: a workspace's own tests/ outside every crate is built by none
     (nor is a crate no workspace or path names)."""
-    base, names, exclude, everything, i = posixpath.normpath(cwd or "."), [], [], False, 2
-    manifest = None
+    # `cargo hack <command>` runs that cargo command (over feature sets): read as it
+    base, names, exclude, everything, i = posixpath.normpath(cwd or "."), [], [], False, len(token.split())
+    token = token.replace("cargo hack ", "cargo ", 1)
+    manifest, picked, no_deps, all_features = None, set(), False, False
     while i < len(view):
         flag, eq, value = view[i].partition("=")
         i += 1
+        if flag == "--":  # what follows goes to rustc or the test binary
+            break
+        if flag in TARGET_FLAGS:
+            picked.add(TARGET_FLAGS[flag])
+        no_deps = no_deps or flag == "--no-deps"
+        all_features = all_features or flag == "--all-features"
         if flag in ("--workspace", "--all"):
             everything = True
         elif flag in _CARGO_VALUED or re.fullmatch(r"-p\S+", flag):
@@ -393,24 +461,37 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
     gone = {d for d in packages if any(fnmatch.fnmatchcase(str(data[dir_of[d]]["package"].get("name")), x)
                                        for x in exclude)}
     chosen = [d for d in chosen if d not in gone]
-    # check, build and clippy compile the path dependencies too; a test run tests only the packages chosen.
-    # ponytail: `cargo test` read as a type check credits no path dependency of the packages it tests
-    if token in ("cargo check", "cargo build", "cargo clippy"):
+    # a package is built only through the targets the command selects (`--tests` builds no bench-only crate)
+    listed = _listed(files)
+    chosen = [d for d in chosen if _selects(_cargo_targets(listed, d, data[dir_of[d]]), picked, token)]
+    # check, build and clippy compile the path dependencies too (their library); a test run tests only the
+    # packages chosen. ponytail: `cargo test` read as a type check credits no path dependency of the packages it
+    # tests, and dev-dependencies count whatever targets are selected
+    # A dev-dependency is built only for the chosen packages' tests, benches and examples; clippy lints only
+    # workspace members, and none but the packages chosen with `--no-deps`
+    if token in ("cargo check", "cargo build", "cargo clippy") and not (token == "cargo clippy" and no_deps):
         spec = data[dir_of[ws]].get("workspace") if ws else None
         wsdeps = spec.get("dependencies") or {} if isinstance(spec, dict) else {}
+        direct, dev = set(chosen), bool(picked & {"tests", "test", "benches", "bench", "examples", "example", "all"})
         todo = list(chosen)
         while todo:
             d = todo.pop()
             pkg = data[dir_of[d]]
             for table in ("dependencies", "dev-dependencies", "build-dependencies"):
+                if table == "dev-dependencies" and not (dev and d in direct):
+                    continue
                 for name, dep in (pkg.get(table) or {}).items():
+                    if isinstance(dep, dict) and dep.get("optional") is True and not all_features:
+                        continue  # built only with a feature that names it (ponytail: `--features` not read)
                     if isinstance(dep, dict) and dep.get("workspace") is True and ws:
                         dep, at = wsdeps.get(name), ws
                     else:
                         at = d
                     p = dep.get("path") if isinstance(dep, dict) else None
                     if isinstance(p, str) and (q := posixpath.normpath(posixpath.join(at, p))) in packages \
-                            and q not in chosen and q not in gone:
+                            and q not in chosen and q not in gone \
+                            and _selects(_cargo_targets(listed, q, data[dir_of[q]]), {"lib"}, token) \
+                            and (token != "cargo clippy" or q in pool):
                         chosen.append(q)
                         todo.append(q)
     return any(crate_of(f) in chosen for f in owned)
@@ -686,7 +767,7 @@ def ci_tool(component: dict, tokens: list[str], runs: list[tuple[str, str, str |
 # A test runner credits only components that own files of its language, so `cargo test` in a mixed repo does
 # not count for the Python component next to it.
 JS = (".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts")
-TEST_RUNNERS = [("cargo test", (".rs",)), ("cargo nextest run", (".rs",)), ("cargo insta test", (".rs",)), ("go test", (".go",)),
+TEST_RUNNERS = [("cargo test", (".rs",)), ("cross test", (".rs",)), ("cargo nextest run", (".rs",)), ("cargo insta test", (".rs",)), ("go test", (".go",)),
                 ("richgo test", (".go",)), ("pytest", (".py",)),
                 ("python -m unittest", (".py",)), ("python3 -m unittest", (".py",)),
                 ("npm test", JS), ("npm run test", JS), ("yarn test", JS), ("pnpm test", JS),
@@ -728,7 +809,47 @@ def _toml(repo: Path, path: str) -> dict | None:
     lines, _ = _script(repo, path)
     if lines is None:
         return None
+    text = "\n".join(lines)
     try:
-        return tomllib.loads("\n".join(lines))
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        pass
+    try:  # TOML 1.1 (cargo reads it): an inline table over several lines, with a trailing comma
+        return tomllib.loads(_one_line_tables(text))
     except tomllib.TOMLDecodeError:
         return None
+
+
+def _one_line_tables(text: str) -> str:
+    """TOML 1.1 inline tables folded onto one line for a TOML 1.0 parser: newlines and comments inside braces
+    dropped, and a trailing comma before the closing brace."""
+    out, depth, quote, i = [], 0, None, 0
+    while i < len(text):
+        ch = text[i]
+        if quote:
+            if ch == "\\" and quote == '"':
+                out.append(text[i:i + 2])
+                i += 2
+                continue
+            if ch == quote:
+                quote = None
+        elif ch in "\"'":
+            quote = ch
+        elif ch == "#":  # a comment runs to the line's end; inside braces it goes
+            end = text.find("\n", i)
+            end = len(text) if end < 0 else end
+            out.append("" if depth else text[i:end])
+            i = end
+            continue
+        elif ch == "{":
+            depth += 1
+        elif ch == "}" and depth:
+            depth -= 1
+            while out and out[-1] in " \t,":
+                out.pop()
+            out.append(" ")
+        elif ch == "\n" and depth:
+            ch = " "
+        out.append(ch)
+        i += 1
+    return "".join(out)

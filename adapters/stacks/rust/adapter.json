@@ -1,0 +1,11 @@
+{
+  "kind": "stack",
+  "name": "rust",
+  "source_globs": ["*.rs"],
+  "suppressions": [
+    {"globs": ["*.rs"], "name": "allow", "regex": "#!?\\[allow\\("},
+    {"globs": ["*.rs"], "name": "expect", "regex": "#!?\\[expect\\("},
+    {"globs": ["*.rs"], "name": "test-skip-rs", "observed": true, "regex": "#\\[ignore\\b"}
+  ],
+  "tools": ["ast-grep"]
+}

@@ -83,7 +83,7 @@ and say why when you depart from it:
    rule with `/slop-dr:encode`), or retire it by deleting its file under `.slop-dr/ledger/` when
    the rule was dropped on purpose.
 4. **A rule line in an instruction file** that a tool could enforce: encode it with
-   `/slop-dr:encode`, which also removes the prose.
+   `/slop-dr:encode`, which also keeps or removes the prose, as the person chooses.
 5. **A stale vendored copy**: re-vendor with `slopdr vendor --repo .`. A new version can count
    suppression patterns the old one did not: vendor baselines the comments they find
    (`baselined new suppression pattern <name>: <n> existing`), and those baseline files go in the

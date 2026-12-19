@@ -67,7 +67,7 @@ Then read both outputs:
   a test run that runs no test, a test that skips where it should fail, tests CI never reaches or reaches in part,
   a configured checker no CI step runs); then suppressions that silence nothing and checkers that leave code out;
   then a missing linter, type checker or test suite on real code; then runner strictness, unpinned tools, the
-  agent harness and tracked junk; then the rest, with at most three prose rules last. Within a group the item
+  agent harness and tracked junk; then the rest, with the prose rules last (every one, in file order; a rule a ledger entry's `source_ref` cites is under "Already enforced here" instead). Within a group the item
   about the most code, then the larger count, comes first; a missing linter for a few shell scripts, optional
   advice or a docs-only component never leads. A fact that holds for several components is one line naming
   them, and a failing check a finding stands for is not repeated under Top gaps. When an instruction file says
@@ -130,15 +130,15 @@ before reading anything into the scores. Show the person each component's `name`
   run in CI, not full verification.
 - **Paths**: the path globs (such as `"web/**"`) that say which files belong to each component.
   Add components the detection missed, and remove ones that are not real.
-- **Stacks.** `stack` is `typescript`, `python`, `go`, or `generic`, because those are the only stacks
+- **Stacks.** `stack` is `typescript`, `python`, `go`, `rust`, or `generic`, because those are the only stacks
   with an adapter; any other value gets only the core checks, and the audit warns about it. Code
-  in any other language (Kotlin, Rust, Swift, and so on) gets its own component with stack
+  in any other language (Kotlin, Swift, and so on) gets its own component with stack
   `generic`, which supports ast-grep rules for it. The audit lists such code, per component,
   under `## Code outside its component's stack` in `audit.md`; give each line there its own
   component.
-- **Tools the audit cannot see.** The generic adapter reads clippy and `cargo check` for Rust,
-  checkstyle through Maven or Gradle, and lintr, but not a Swift linter, `detekt`, or a
-  compiler other than Rust's, so such a component scores no linter or type checker even when CI
+- **Tools the audit cannot see.** The rust adapter reads clippy and the Rust compiler; the generic
+  adapter reads checkstyle through Maven or Gradle, and lintr, but not a Swift linter, `detekt`, or a
+  compiler, so such a component scores no linter or type checker even when CI
   runs one. Declare them in the component's `tools` key, each value the command token CI runs:
 
   ```json
@@ -879,8 +879,8 @@ formatter, a commit-message linter) counts least. Each entry has exactly these k
 `component` (a name from the config, or `null` for the whole repository), `claim` (one sentence of at most about 20
 words that becomes the headline, so its first clause must stand alone, its count first where countable, no
 parentheses: `4 test files under deploy/ run in no CI job`, details after a semicolon), `evidence` (a list of at most
-three items; each `<file>:<line>` then a stretch of that line's text with no backquote in it, in backquotes, character
-for character, leading spaces left out, hops joined by ` → `, as for a declaration in step 3), `count` (a number of
+three items; each `<file>:<line>` then a stretch of that line's text in backquotes, character for character
+(text that holds a backquote goes in double backquotes, ``No `print()` in `src/` ``; never escape one with `\`), leading spaces left out, hops joined by ` → `, as for a declaration in step 3), `count` (a number of
 files or tests where the class says what to count, or `null`), `remedy` (the one change), `effort` (`"S"` under 30
 minutes, `"M"` half a day, `"L"` more) and `confidence` (`"certain"` when you read every hop, `"likely"` when one hop
 cannot be read, such as what a third-party action does). For an absence, cite the line that sets the scope (the `on:`

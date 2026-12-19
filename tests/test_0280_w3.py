@@ -21,9 +21,9 @@ def draft(files):
 
 
 class RootCrateDraftTest(unittest.TestCase):
-    def test_a_root_crate_is_one_generic_component_named_for_the_crate(self):
+    def test_a_root_crate_is_one_rust_component_named_for_the_crate(self):
         got = draft(CRATE)
-        self.assertEqual([(c["name"], c["stack"]) for c in got["components"]], [("kitty", "generic")])
+        self.assertEqual([(c["name"], c["stack"]) for c in got["components"]], [("kitty", "rust")])
         self.assertTrue(got["components"][0]["sensitive"])
 
     def test_fixture_trees_under_tests_are_excluded_with_a_reason(self):

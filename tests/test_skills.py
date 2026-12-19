@@ -22,7 +22,7 @@ class SkillsTest(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_scaffolds_exist_for_every_stack(self):
-        for stack in ["generic", "typescript", "python"]:
+        for stack in ["generic", "typescript", "python", "go", "rust"]:
             self.assertIn("root cause", Path(f"adapters/stacks/{stack}/scaffold.md").read_text())
 
 
@@ -147,8 +147,8 @@ class SkillsTest(unittest.TestCase):
     def test_version(self):
         import json
         import slopdr
-        self.assertEqual(slopdr.VERSION, "0.39.0")
-        self.assertEqual(json.loads(Path(".claude-plugin/plugin.json").read_text())["version"], "0.39.0")
+        self.assertEqual(slopdr.VERSION, "0.40.0")
+        self.assertEqual(json.loads(Path(".claude-plugin/plugin.json").read_text())["version"], "0.40.0")
 
 
     def test_ui_freshness_is_not_claimed(self):

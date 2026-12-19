@@ -1,6 +1,6 @@
 {
   "name": "slop-dr",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "description": "Examines a repository, installs real guardrails into it, and keeps them healthy.",
   "author": {
     "name": "slop-dr contributors"

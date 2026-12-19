@@ -338,7 +338,7 @@ class DraftOtherLanguagesTest(unittest.TestCase):  # J2
                  **many("ios/App", ".swift", 6), **many("scripts", ".sh", 4)}
         comps, cfg = drafted(files)
         # no catch-all beside other components: the root owns the directories with code nobody else owns
-        self.assertEqual(comps, {"root": ("python", ["scripts/**", "tools/**"]), "rust": ("generic", ["crates/**"]),
+        self.assertEqual(comps, {"root": ("python", ["scripts/**", "tools/**"]), "rust": ("rust", ["crates/**"]),
                                  "kotlin": ("generic", ["android/**"]), "swift": ("generic", ["ios/**"])})
         self.assertIs(cfg["reviewed"], False)
 

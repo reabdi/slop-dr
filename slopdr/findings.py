@@ -94,13 +94,21 @@ NO_LIST = re.compile(r"(?:^|[:;,(]\s*|^\s*(?:[-*]|\d+\.)\s+)\bno\s+" + NO_ITEM +
                      + NO_ITEM + r")+", re.IGNORECASE)
 # rules said without a rule word: "No `fmt.Println` outside `cmd/`", "Only `db.py` may call `sqlite3.connect`"
 # ponytail: two sentence shapes, a code span or a path required, so a plain "No problem" or "Only one" is no rule
-RULE_SHAPES = re.compile(r"(?:^|[.;:]\s+)(?:[-*+]\s+|\d+\.\s+)?(?:No\s+`[^`]+`|Only\s+(?:`[^`]+`|[\w-]+/[\w./-]+)"
-                         r"[^.\n]{0,80}?\b(?:may|can|should)\b)")
+RULE_SHAPES = re.compile(r"(?:^|[.;:]\s+)(?:[-*+]\s+|\d+\.\s+)?(?:\*\*|__)?(?:No\s+`[^`]+`|Only\s+(?:`[^`]+`|[\w-]+/[\w./-]+)"
+                         r"[^.\n]{0,80}?\b(?:may|can|should)\b"
+                         # "No print calls in src/": a plain "no X in Y" whose Y is a folder
+                         r"|No\s+[\w().-]+(?:\s+[\w().-]+)?\s+(?:in|under|inside)\s+`?[\w.-]+/)")
+# Rules said without a rule word, and with no "must": a ban phrased as a fact about the code ("`api/` does not
+# import `storage/`", "`domain/` imports nothing from `api/`"), "not allowed", "only through". ponytail: phrases seen
+# in instruction files; each sentence still has to name code the repo has (findings._prose_rules)
+RULE_PHRASES = re.compile(r"\b(?:not allowed|(?:is|are) (?:forbidden|prohibited|banned)|(?:does|do|should) not "
+                          r"(?:import|call|use|depend on)|imports? nothing from|only (?:through|via))\b", re.IGNORECASE)
 
 
 def rule_said(text: str) -> bool:
-    """The text states a rule: a rule word, a "no X, no Y" ban, or a RULE_SHAPES sentence."""
-    return bool(RULE_WORDS.search(text) or NO_LIST.search(text) or RULE_SHAPES.search(text.strip()))
+    """The text states a rule: a rule word, a "no X, no Y" ban, a RULE_SHAPES sentence, or a RULE_PHRASES ban."""
+    return bool(RULE_WORDS.search(text) or NO_LIST.search(text) or RULE_SHAPES.search(text.strip())
+                or RULE_PHRASES.search(text))
 
 
 # an instruction file's explicit pointer to another one (`Read CONTRIBUTING.md first`), followed one level
@@ -2500,7 +2508,7 @@ POLICY = re.compile(r"no-agents\.md|\bgenerative\s+(?:AI|purposes?|agents?|tools
 
 # A rule a check can enforce names something to look for: a code span, a file or path, an identifier, or a verb about
 # code. A rule line with none of them is a slogan ("Data privacy comes first, always."), dropped.
-CHECKABLE = re.compile(r"`|[\w-]+/[\w.-]+|\b[\w-]+\.[a-z]{1,4}\b(?![.\w])|\b[a-z]+_[a-z_]+\b|\b[a-z]+[A-Z]\w+"
+CHECKABLE = re.compile(r"`|[\w-]+/[\w.-]*|\b[\w-]+\.[a-z]{1,4}\b(?![.\w])|\b[a-z]+_[a-z_]+\b|\b[a-z]+[A-Z]\w+"
                        r"|\b(?i:imports?|use|call|add|remove|delete|edit|modify|commit|run|write|log|hard-?coded?|name"
                        r"|test|mock|export|throw|raise|catch|return|install|include|create|leave|touch|bump|update"
                        r"|sync|lockstep)\b")
@@ -2535,6 +2543,7 @@ NAMES_API = re.compile(NEG + r"[^.;:`]{0,40}?`[^`\s]*(?:\(\)|\.)[^`]*`", re.IGNO
 ENFORCED_WORDS = re.compile(r"\b(?:enforced|checked|guarded|caught) by\b|\bfails (?:CI|on|when|otherwise|if)\b"
                             r"|\bCI fails\b", re.IGNORECASE)
 PATH_WORD = re.compile(r"[\w.-]+(?:/[\w.-]+)+|[\w-]+\.(?:py|[cm]?[jt]sx?|go|rs|sh|rb)\b")
+FOLDER_WORD = re.compile(r"\b[\w-]+/(?=[\s.,;:)]|$)")  # a folder named unquoted ("no prints in src/")
 # Go idioms an enabled golangci-lint linter already enforces (`t.Parallel()` and paralleltest)
 GO_IDIOMS = {"t.Parallel": ("paralleltest", "tparallel"), "_test`": ("testpackage",), "time.Sleep": ("forbidigo",)}
 # not after an abbreviation ("(e.g. ...")
@@ -2649,7 +2658,8 @@ def _instruction(sentence: str) -> bool:
     if spans and all(TOOL_SPAN.fullmatch(s.strip()) for s in spans):
         return False
     return bool(IMPERATIVE.search(sentence) or any(not m[1] for m in MUST.finditer(sentence)) or re.search(NEG + r"[^.;:]{0,20}?\bimports?\b", sentence, re.IGNORECASE)
-                or NO_LIST.search(sentence) or RULE_SHAPES.search(sentence.strip())) and not DOCS_PLACE.search(sentence)
+                or NO_LIST.search(sentence) or RULE_SHAPES.search(sentence.strip()) or RULE_PHRASES.search(sentence)
+                ) and not DOCS_PLACE.search(sentence)
 
 
 def _vocabulary(repo: Path, files: list[str], cache: dict) -> callable:
@@ -2789,8 +2799,42 @@ def _calls_now(repo: Path, files: list[str], f: dict, stack: str) -> str | None:
             f"; /slop-dr:encode turns the rule into a check")
 
 
-def _prose_rules(repo, files, comps) -> list[dict]:
+SOURCE_REF = re.compile(r"^(.+):(\d+)$")
+
+
+def encoded_items(repo: Path, files: list[str]) -> dict[tuple[str, int], dict]:
+    """{(instruction file, first line of the list item or paragraph, 0-based): ledger entry} for each ledger entry
+    whose source_ref cites a line of a listed file: encode turned that item into a check, whether or not its prose
+    was kept."""
+    from slopdr.gitstats import ledger_entries
+    listed, out, texts = set(files), {}, {}
+
+    def words(text) -> set[str]:
+        return set(re.findall(r"[a-z_][a-z0-9_]{3,}", str(text or "").lower()))
+    for e in ledger_entries(repo):
+        m = SOURCE_REF.match(str(e.get("source_ref") or ""))
+        # a ref into a file encode deleted the prose from cites a line that now says something else
+        if not m or m[1] not in listed or e.get("prose_removed") == m[1]:
+            continue
+        lines = texts.setdefault(m[1], _read(repo, m[1]).splitlines())
+        if not 1 <= int(m[2]) <= len(lines):
+            continue
+        start = item_start(lines, int(m[2]) - 1)
+        end = start + 1
+        while end < len(lines) and lines[end].strip() and not PROSE_MARKER.match(lines[end].strip()) \
+                and not lines[end].lstrip().startswith(("#", "```", "~~~", "|")):
+            end += 1
+        # ponytail: two shared words tell a moved line from the rule; a ref left behind by an edit above fails it
+        if len(words(" ".join(lines[start:end])) & words(f"{e.get('correction')} {e.get('subject')}")) >= 2:
+            out.setdefault((m[1], start), e)
+    return out
+
+
+def _prose_rules(repo, files, comps, encoded: list | None = None) -> list[dict]:
+    """The prose rules a check could enforce, in file and line order. A rule whose item a ledger entry cites is
+    enforced: it is left out, and its entry goes in `encoded` (once)."""
     lint = "\n".join(_read(repo, f) for f in files if LINT_CONFIGS.search(f))
+    answered = encoded_items(repo, files)
     linters: set[str] = set()
     if (go := load_adapters().get("go")) is not None:
         for f in files:
@@ -2808,6 +2852,10 @@ def _prose_rules(repo, files, comps) -> list[dict]:
             continue
         evidence = f"{c['file']}:{c['line']}"
         here = lines.setdefault(c["file"], _read(repo, c["file"]).splitlines())
+        if (e := answered.get((c["file"], item_start(here, c["line"] - 1)))) is not None:
+            if encoded is not None and all(x is not e for x in encoded):
+                encoded.append(e)
+            continue
         # The whole sentence, never a fragment cut mid-sentence; once per file even when it wraps
         item, sentences, sentence = _rule_item(here, c["line"] - 1)
         # a table row is no sentence (`| Race in streaming tests | ... |`)
@@ -2820,6 +2868,9 @@ def _prose_rules(repo, files, comps) -> list[dict]:
         # process words in the sentence or the item's lead-in (`**Commit gate.** ...`)
         lead = sentences[0] if sentences[0] != sentence else ""
         snip = _snippet(sentence, evidence, _stack_for(c["file"], comps), posixpath.dirname(c["file"]))
+        if snip and snip[1].startswith("import-linter") and any(re.fullmatch(r"src/[\w]+/__init__\.py", f) for f in files):
+            # import-linter imports the root package: a src/ layout needs it on the path unless installed
+            snip = snip[0], snip[1] + "; in this `src/` layout run it as `PYTHONPATH=src lint-imports`"
         # a ban the lint config already spells out is enforced: no snippet for it
         # A ban the lint config already spells out is enforced: no finding for it
         if snip and all(re.search(rf"""["']{re.escape(n)}["']""", lint) for n in snip[0]):
@@ -2837,8 +2888,11 @@ def _prose_rules(repo, files, comps) -> list[dict]:
             found = _vocabulary(repo, files, vocab)
         bare = SPAN.sub("", sentence)
         # a "no X" ban's names, as written and in lower case (`no Flask` is the import `flask`)
-        names = SPAN.findall(sentence) + PATH_WORD.findall(bare) + IDENT_WORD.findall(bare) + [
-            v for n in listed_no for v in dict.fromkeys((n, n.lower()))]
+        # a banned dotted call names the module it comes from (`pytest.mark.skip`: the repo uses pytest)
+        names = SPAN.findall(sentence) + PATH_WORD.findall(bare) + FOLDER_WORD.findall(bare) + IDENT_WORD.findall(
+            bare) + [
+            v for n in listed_no for v in dict.fromkeys((n, n.lower()))] + [
+            s.split(".")[0] for s in SPAN.findall(sentence) if PY_MODULE.match(s.removesuffix("()")) and "." in s]
         if not snip and not any(found(n) for n in names if len(n.strip("*/.()[]#!")) >= 2):
             continue
         if _enforced(listed, c["file"], item, lint, linters) or _rust_enforced(repo, files, sentence):
@@ -2865,7 +2919,8 @@ def _prose_rules(repo, files, comps) -> list[dict]:
             f["text"] += said
     for f in out:
         f.pop("_item", None)
-    return out
+    # every rule, in the order the files say them: the same list on every run
+    return sorted(out, key=lambda f: (f["evidence"].rsplit(":", 1)[0], int(f["evidence"].rsplit(":", 1)[1])))
 
 
 # The remedy for a missing banned-API list or boundary, when the repo supplies no rule: the stack's own tool first.
@@ -2938,7 +2993,7 @@ def concrete_remedies(repo: Path, files: list[str], cfg: dict, result: dict) -> 
     extend = _extend_remedies(Path(repo), files, comps)
     from slopdr.adapters import owned_files
     # A Rust crate drafted with the generic stack is told clippy's own list
-    rust = {n for n, c in comps.items() if c["stack"] == "generic"
+    rust = {n for n, c in comps.items() if c["stack"] == "rust" or c["stack"] == "generic"
             and any(posixpath.basename(f) == "Cargo.toml" for f in owned_files(files, c))}
     def remedy(name, cid, old):
         if '"declared"' in (old or ""):
@@ -4061,9 +4116,15 @@ def collect(repo: Path, files: list[str], cfg: dict, result: dict, suppressions:
              # a guardrail of the repo's own that checks imports is a boundary check: no "none between them"
              [] if any(e["imports"] for e in enforced) else
              _no_boundaries(repo, files, comps, result) + _go_no_boundaries(files, comps, result),
-             # a prose rule about imports is no finding beside the repo's own import check ("Already enforced")
-             [f for f in _prose_rules(repo, files, comps)
-              if not (IMPORT_RULE.search(f["text"]) and any(e["imports"] for e in enforced))], _suppressions(repo, files, comps, adapters, result, suppressions, dead)]
+             _suppressions(repo, files, comps, adapters, result, suppressions, dead)]
+    encoded: list[dict] = []
+    # a prose rule about imports is no finding beside the repo's own import check ("Already enforced"). Every prose
+    # rule is shown, outside the caps: they rank last, and a cap made the list depend on what else was found
+    prose = [f for f in _prose_rules(repo, files, comps, encoded)
+             if not (IMPORT_RULE.search(f["text"]) and any(e["imports"] for e in enforced))]
+    result["enforced"] += [{"text": f"a prose rule encoded as a check ({e.get('tool') or 'a check'}"
+                                    + (f" `{e['rule']}`" if e.get("rule") else "") + f", ledger {e.get('id')})",
+                            "evidence": str(e["source_ref"]), "imports": False} for e in encoded]
     # Weakened gates rank with inert_linter, before rule advice (the dead nolint ones from _suppressions)
     found.insert(next(i for i, kind in enumerate(found) if kind is inert) + 1, _weakened_gates(repo, files, comps, result, adapters, dead))
     found.insert(next(i for i, kind in enumerate(found) if kind is inert) + 2,  # ranking is G3's
@@ -4083,7 +4144,7 @@ def collect(repo: Path, files: list[str], cfg: dict, result: dict, suppressions:
     found = [merge_repeats(kind) for kind in found]
     # A gate that never runs (group 1) is never cut by the caps, which would keep a lower-ranked one
     keep = [f for kind in found for i, f in enumerate(kind) if i < PER_KIND or _gate_line(f)]
-    out = [f for i, f in enumerate(keep) if i < TOTAL or _gate_line(f)]
+    out = [f for i, f in enumerate(keep) if i < TOTAL or _gate_line(f)] + prose
     out += merge_repeats(bite_gate.collect(repo, files, comps, result, found))  # outside the cap
     out = bite_rank.drop_deliberate(repo, out) + bite_rank.collect(repo, files, comps, suppressions)
     if any(f["kind"] == "gate_after_merge" and f.get("no_prs") for f in out):

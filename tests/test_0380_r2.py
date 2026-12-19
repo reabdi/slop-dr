@@ -147,7 +147,7 @@ class ClippyBansTest(unittest.TestCase):
 
     def test_disallowed_list_not_restriction_lints(self):
         comps = [{"name": "core", "stack": "generic", "paths": ["**"]}]
-        base = {"src/lib.rs": "pub fn a() {}\n", ".github/workflows/ci.yml": wf("[pull_request]", "cargo clippy")}
+        base = {"src/lib.rs": "pub fn a() {}\n", ".github/workflows/ci.yml": wf("[pull_request]", "cargo clippy -- -D warnings")}
         plain = "[package]\nname = \"core\"\n"
 
         def banned(files):

@@ -138,7 +138,7 @@ class CargoLintsAllowAllTest(unittest.TestCase):
 
     def facts(self, root_lints):
         files = {"clippy.toml": 'disallowed-methods = [{ path = "std::process::exit", reason = "x" }]\n',
-                 "Cargo.toml": '[workspace]\nmembers = ["v"]\n\n' + root_lints,
+                 ".cargo/config.toml": '[build]\nrustflags = ["-Dwarnings"]\n', "Cargo.toml": '[workspace]\nmembers = ["v"]\n\n' + root_lints,
                  "v/Cargo.toml": "[package]\nname = 'v'\n\n[lints]\nworkspace = true\n", "v/src/lib.rs": "pub fn a() {}\n"}
         got = facts_of("generic", files, {"name": "v", "paths": ["v/**"]})
         return got["banned_api"] or got["custom_rules"]

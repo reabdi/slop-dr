@@ -442,6 +442,19 @@ def _steps(lines: list[str], workdir: str | None = None, env: dict[str, str] | N
             if uses.startswith("astral-sh/ruff-action@"):  # runs `ruff <args> <src>`: `check` on `.` by default
                 args, src = (_with_value(lines, i, key_indent, name) for name in ("args", "src"))
                 out.append((f"ruff {args or 'check'} {src or '.'}", None))
+            # Rust actions, read as the command each runs in its working directory
+            if uses.startswith(CLIPPY_ACTIONS):  # `cargo clippy <args>`
+                args = _with_value(lines, i, key_indent, "args") or _with_value(lines, i, key_indent, "clippy_flags")
+                wd = _with_value(lines, i, key_indent, "working-directory") or _with_value(lines, i, key_indent, "workdir")
+                out.append((_inferred(f"cargo clippy {args or ''}".strip(), uses, "its args"), _action_dir(wd)))
+            if uses.startswith("tauri-apps/tauri-action@"):  # `tauri build <args>` in its projectPath
+                args = _with_value(lines, i, key_indent, "args")
+                out.append((_inferred(f"tauri build {args or ''}".strip(), uses, "its args"),
+                            _action_dir(_with_value(lines, i, key_indent, "projectPath"))))
+            if uses.startswith("EmbarkStudios/cargo-deny-action@"):  # `cargo deny <arguments> <command>`
+                cmd = _with_value(lines, i, key_indent, "command") or "check"
+                args = _with_value(lines, i, key_indent, "arguments") or ""
+                out.append((_inferred(f"cargo deny {args} {cmd}".replace("  ", " "), uses, "its command"), None))
             continue
         if re.match(r"[|>][-+0-9]*\s*(#.*)?$", value):
             body = []
@@ -632,6 +645,16 @@ def _with_selection(cmd: str, env: dict[str, str]) -> str:
 # the audit inferred), so that reasons quote what the workflow file holds. ponytail: keyed by the rebuilt text,
 # bounded like _PARSED
 _INFERRED: dict[str, tuple[str, str]] = {}
+
+
+CLIPPY_ACTIONS = ("actions-rs/clippy-check@", "giraffate/clippy-action@", "auguwu/clippy-action@",
+                  "clechasseur/rs-clippy-check@")
+
+
+def _action_dir(value: str | None) -> str | None:
+    """An action's working-directory input as the step's directory (None: the repo root)."""
+    d = posixpath.normpath(value.removeprefix("./")) if value and "$" not in value else None
+    return None if d in (None, ".") else d
 
 
 def _inferred(rebuilt: str, written: str, note: str) -> str:

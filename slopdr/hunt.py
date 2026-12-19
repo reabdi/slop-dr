@@ -67,7 +67,9 @@ def _invalid(e, comps: set[str]) -> str | None:
     if not isinstance(ev, list) or not ev or not all(isinstance(x, str) for x in ev):
         return "evidence must be a list of `<path>:<line> \\`snippet\\`` strings"
     for x in ev:
-        if not config.EVIDENCE.match(x) or not all(re.search(r"`[^`]+`", h) for h in config.hops(x)):
+        if config.ESCAPED_TICK in x:
+            return f"evidence {x!r}: {config.ESCAPED_WHY}"
+        if not config.EVIDENCE.match(x) or not all(config.snippets(h) for h in config.hops(x)):
             return f"evidence {x!r} must start with <path>:<line> and quote what the line says in backquotes"
     return None
 

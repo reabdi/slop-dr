@@ -225,10 +225,10 @@ ones, but not yet by people outside the project. See the [roadmap](docs/roadmap.
   checked. Another CI system, a task runner it does not follow (`nx affected` to a
   `project.json` target, `bazel`, `just`), or any command it cannot read leaves the check
   `unknown`, so on a large repo many in-CI checks can come out unknown until they are declared.
-- Go has its own adapter (golangci-lint, `go vet`, staticcheck, and the compiler). Kotlin, Rust,
-  Swift, and other languages have no dedicated adapter. They use the generic
-  adapter: ast-grep rules, clippy and `cargo check` for Rust, checkstyle, lintr, plus tools you
-  declare in config.
+- Go has its own adapter (golangci-lint, `go vet`, staticcheck, and the compiler), and so has Rust
+  (clippy, the compiler, clippy's disallowed lists and cargo-deny bans, dylint). Kotlin, Swift, and
+  other languages have no dedicated adapter. They use the generic adapter: ast-grep rules,
+  checkstyle, lintr, plus tools you declare in config.
 - The UI driver cannot stub network requests, so a screen that depends on a backend needs the
   backend running. Inside Claude Code's Bash sandbox Chromium may not start; run the browser
   outside the sandbox.
@@ -254,6 +254,7 @@ ones, but not yet by people outside the project. See the [roadmap](docs/roadmap.
 | [Writing adapters](docs/adapters.md) | Adding a language stack or a component kind |
 | [Architecture](docs/architecture.md) | How the plugin is put together, for contributors |
 | [Roadmap](docs/roadmap.md) | What is built, what is next, and what is not planned |
+| [Evidence](docs/evidence.md) | What was measured: 200 repositories, audit accuracy by independent judges, and an experiment that showed no effect |
 
 ## Contributing
 

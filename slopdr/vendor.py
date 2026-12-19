@@ -5,6 +5,7 @@ import json
 import os
 import re
 import subprocess
+import sys
 import tomllib
 from collections import Counter, defaultdict
 from pathlib import Path
@@ -359,10 +360,13 @@ def _install_steps(repo: Path, cfg: dict) -> list[str]:
             line = f"- run: pip install {tool}=={version}" if version else \
                 f"{TODO} install {tool} at the version the baseline was made with: pip install {tool}==<version>"
         elif tool == "ast-grep":
-            version = _local_version("ast-grep")
-            line = f"- run: npm install -g @ast-grep/cli@{version}" if version else \
+            # ast-grep is on PyPI as ast-grep-cli and on npm as @ast-grep/cli; the workflow sets up Python, so pip
+            if any(re.search(r"(?<![\w-])(?:ast-grep-cli|@ast-grep/cli)\b", text) for text in named):
+                continue  # a requirements file or lockfile the workflow installs pins it
+            version = _pinned("ast-grep-cli", named + ["\n".join(ci)]) or _local_version("ast-grep")
+            line = f"- run: pip install ast-grep-cli=={version}" if version else \
                 f"{TODO} install ast-grep at the version the baseline was made with: " \
-                "npm install -g @ast-grep/cli@<version>"
+                "pip install ast-grep-cli==<version>"
         elif first == "golangci-lint":
             # The official prebuilt binary, as the repo's own CI installs it. `go install` would build it from source
             # on every run, and golangci-lint needs a newer Go to build than the repo's go.mod may name.
@@ -451,6 +455,8 @@ def vendor(repo: Path, pr_template: bool = False) -> list[str]:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_bytes(files[rel])
     _baseline_new_patterns(repo, cfg, added)
+    if said := exclude_fixtures(repo):
+        print(said, file=sys.stderr if said.startswith("note:") else sys.stdout)
     return changed
 
 
@@ -541,23 +547,72 @@ def _missing_installs(repo: Path) -> list[str]:
     return out
 
 
-def _ruff_flags_marker(repo: Path) -> list[str]:
-    """A note when the repo's Ruff config selects a rule that flags the `# ruff: noqa` line itself (PGH004, and
-    RUF105 under preview). No comment both skips a file for Ruff and passes those rules, so the config must exclude
-    the folder."""
+FIXTURES = ".slop-dr/rules/fixtures"
+RUFF_TABLE = re.compile(r"^\s*\[tool\.ruff\]\s*(?:#.*)?$", re.MULTILINE)
+
+
+def _ruff_config(repo: Path) -> tuple[str, dict] | None:
+    """(file name, Ruff's settings in it) for the config Ruff reads at the root, or None."""
     for name in ("ruff.toml", ".ruff.toml", "pyproject.toml"):  # the first one Ruff would read
         try:
             data = tomllib.loads((repo / name).read_text(encoding="utf-8", errors="replace"))
         except (OSError, ValueError):
             continue
         if name != "pyproject.toml":
-            where = f"{name}, at the top level"
-            break
+            return name, data
         if isinstance(data.get("tool", {}).get("ruff"), dict):
-            data, where = data["tool"]["ruff"], "pyproject.toml, under [tool.ruff]"
-            break
-    else:
+            return name, data["tool"]["ruff"]
+    return None
+
+
+def _excluded(data: dict) -> bool:
+    return any(isinstance(p, str) and p.strip("./").startswith("slop-dr") for k in ("exclude", "extend-exclude")
+               for p in (data.get(k) if isinstance(data.get(k), list) else []))
+
+
+def exclude_fixtures(repo: Path) -> str | None:
+    """Add ".slop-dr" to Ruff's extend-exclude when bad Python fixtures sit under .slop-dr/rules/fixtures/ and the
+    Ruff config does not exclude the folder, so the team's own `ruff check .` does not flag them (the proof commands
+    name a fixture on the command line, which Ruff lints anyway). The line it printed, or None when there was nothing
+    to do. A config it cannot edit safely (an extend-exclude already set, or a file that would not parse) is left
+    alone, with the line to add."""
+    repo = Path(repo)
+    found = _ruff_config(repo)
+    if found is None or not any((repo / FIXTURES).rglob("*.py")) or _excluded(found[1]):
+        return None
+    name, data = found
+    line = 'extend-exclude = [".slop-dr"]'
+    by_hand = (f'note: Ruff here would lint the bad fixtures in {FIXTURES}/; add ".slop-dr" to extend-exclude in '
+               f"{name}" + (", under [tool.ruff]" if name == "pyproject.toml" else ""))
+    if "extend-exclude" in data:
+        return by_hand
+    text = (repo / name).read_text(encoding="utf-8")
+    if name != "pyproject.toml":  # a top-level key goes before the first table
+        m = re.search(r"^\s*\[", text, re.MULTILINE)
+        new = text[:m.start()] + line + "\n" + text[m.start():] if m else text.rstrip("\n") + "\n" + line + "\n"
+    elif m := RUFF_TABLE.search(text):
+        new = text[:m.end()] + "\n" + line + text[m.end():]
+    else:  # only [tool.ruff.lint] and its kin: the parent table may follow them
+        new = text.rstrip("\n") + "\n\n[tool.ruff]\n" + line + "\n"
+    try:
+        parsed = tomllib.loads(new)
+    except ValueError:
+        return by_hand
+    if not _excluded(parsed.get("tool", {}).get("ruff", {}) if name == "pyproject.toml" else parsed):
+        return by_hand
+    (repo / name).write_text(new, encoding="utf-8")
+    return (f'added ".slop-dr" to Ruff\'s extend-exclude in {name}, so `ruff check .` skips the bad fixtures in '
+            f"{FIXTURES}/; commit it with them")
+
+
+def _ruff_flags_marker(repo: Path) -> list[str]:
+    """A note when the repo's Ruff config selects a rule that flags the `# ruff: noqa` line itself (PGH004, and
+    RUF105 under preview). No comment both skips a file for Ruff and passes those rules, so the config must exclude
+    the folder."""
+    if (found := _ruff_config(repo)) is None:
         return []
+    name, data = found
+    where = "pyproject.toml, under [tool.ruff]" if name == "pyproject.toml" else f"{name}, at the top level"
     lint = data.get("lint") if isinstance(data.get("lint"), dict) else {}
 
     def codes(*keys):

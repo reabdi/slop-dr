@@ -129,7 +129,7 @@ class DraftedSteps(unittest.TestCase):
     def test_ast_grep_is_drafted_or_left_as_a_todo(self):
         sg = {"tool": "ast-grep", "format": "ast_grep", "command": "ast-grep scan --json", "cwd": "."}
         _, part = self.drafted({}, [sg], {"ast-grep": "0.51.3"})
-        self.assertIn("- run: npm install -g @ast-grep/cli@0.51.3", part)
+        self.assertIn("- run: pip install ast-grep-cli==0.51.3", part)
         _, part = self.drafted({}, [sg])
         self.assertIn("# slop-dr: TODO install ast-grep", part)
 
@@ -259,7 +259,8 @@ class SkillsEndOnTheRepoOwnChecks(unittest.TestCase):
 
     def test_encode_version_advice_covers_node_ast_grep_and_rust(self):
         body = text("skills/encode/SKILL.md")
-        for phrase in ("npm install -g @ast-grep/cli@<version>", "(`npx eslint`)", "rust-toolchain.toml"):
+        for phrase in ("pip install ast-grep-cli==<version>", "npm install -g @ast-grep/cli@<version>", "(`npx eslint`)",
+                       "rust-toolchain.toml"):
             self.assertIn(phrase, body)
 
     def test_verify_init_checks_ci_from_a_clean_checkout(self):
@@ -286,12 +287,13 @@ class ScaffoldCommandsRunAsWritten(unittest.TestCase):
 
     def test_skills_know_the_go_stack(self):
         encode = " ".join(text("skills/encode/SKILL.md").split())
-        for phrase in ("`<stack>` is `typescript`, `python`, `go`, or `generic`", "depguard", "golangci-lint"):
+        for phrase in ("`<stack>` is `typescript`, `python`, `go`, `rust`, or `generic`", "depguard", "golangci-lint"):
             self.assertIn(phrase, encode)
         self.assertIn("GOCACHE", text("adapters/components/cli/scaffold.md"))
 
     def test_generic_scaffold_says_how_to_install_ast_grep(self):
-        self.assertIn("npm install -g @ast-grep/cli@0.51.3", text("adapters/stacks/generic/scaffold.md"))
+        for line in ("pip install ast-grep-cli==0.51.3", "npm install -g @ast-grep/cli@0.51.3"):
+            self.assertIn(line, text("adapters/stacks/generic/scaffold.md"))
 
 
 class SabotageTestsTheScratchCopy(unittest.TestCase):
@@ -306,10 +308,10 @@ class SabotageTestsTheScratchCopy(unittest.TestCase):
 
 @needs_posix_shell
 class ClippyWrapper(unittest.TestCase):
-    """The generic scaffold's clippy checker, run against a stand-in `cargo` that prints clippy's JSON lines."""
+    """The rust scaffold's clippy checker, run against a stand-in `cargo` that prints clippy's JSON lines."""
 
     def script(self) -> str:
-        body = text("adapters/stacks/generic/scaffold.md").split("Save this as `.slop-dr/checkers/clippy.py`:", 1)[1]
+        body = text("adapters/stacks/rust/scaffold.md").split("Save this as `.slop-dr/checkers/clippy.py`:", 1)[1]
         return re.search(r"```python\n(.*?)```", body, re.DOTALL)[1]
 
     def run_with(self, lines, code):
