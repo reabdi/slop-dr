@@ -6,14 +6,65 @@ while the version is below 1.0, a minor version may change behaviour.
 When the vendored scripts change, target repos should re-run `slopdr vendor`. Entries that
 require this say so.
 
-## Unreleased
+## 0.41.0
+
+Slop Doctor now works from Codex and opencode as well as Claude Code, and this release clears most of the wrong
+results 0.40.0 listed. Re-scored on the same 266 judged results (stored verdicts, judges not rerun): wrong passes
+stay at 1 (now of 117), wrong fails go from 7 of 115 to 6 of 114.
 
 - **Codex.** The repository now also installs as a Codex CLI plugin (`.codex-plugin/plugin.json`,
   `.agents/plugins/marketplace.json`). The skills are shared; their text no longer assumes Claude Code.
   The reminder hook is Claude Code only.
+- **opencode.** `slopdr install-agent opencode [--repo <dir>] [--remove]`, run from a clone, adds the five skills
+  (one symlink to the clone's `skills/`) and five slash commands (`/slop-dr-audit` and so on) to opencode, and
+  `--remove` deletes exactly those. No hook.
 - **`prove` no longer writes under `.git`.** The tree hash stored each uncommitted file as a git object, which
   failed in a sandbox that mounts `.git` read-only (Codex's default). It now uses a temporary object store; the
   hash is the same.
+- **Enforced skip and xfail patterns count like the others.** A pattern named in `enforce_patterns` now counts in
+  the suppression-comments metric, in `l1.suppressions_ratcheted` (its hits need a baseline, so the check can
+  turn from pass to fail until you record one), in the suppression hot spots, in `slopdr vendor`'s
+  "no baseline" note and its upgrade baselines; `slopdr garden` no longer lists it under Observed.
+- **Ledger source lines are found again after they move.** `slopdr ledger add` records `source_hash`, the hash of
+  the line a `<path>:<line>` source_ref cites. When the line moves, the audit still lists the rule under
+  "Already enforced here" at its new line, and `slopdr garden` reports `source_ref ... moved to line <n>`, or,
+  when no line of the file holds the text, that the rule was reworded or deleted. Entries recorded before this
+  release have no hash and behave as before.
+- **Ledger `--tool` and `--rule` are documented**, including what to do for a rule only the team's own lint step
+  runs (an import-linter contract): add a `generic` check entry. Garden's "has no check entry" line now names
+  that fix.
+- **`slopdr vendor` leaves a Ruff config alone when one of the repo's own check entries reads it** (its `paths`
+  match the file), and prints the `extend-exclude` note instead. A repo checker that forbids exclude entries
+  failed the ratchet on the line vendor added, and vendor added it back on every run after it was removed.
+- **Rust audit.** A clippy `disallowed-*` list counts as a banned-API list when a local task runner (an `xtask/`
+  crate whose source runs clippy with `-D warnings`) denies it. It does not count as custom rules
+  on that ground, and the in-CI checks still need CI to run that runner.
+  `cargo run -p xtask -- <task>` is followed like the `cargo xtask` alias. `--features`, `-F` and
+  `--no-default-features` are read, so an optional path dependency a feature turns on (given, or a default one)
+  counts as compiled. `cargo doc` steps are read: they credit nothing and are no longer unread commands.
+- **Package scripts.** yarn and bun pass the words after a script's name on to it (`yarn test --coverage`), as
+  npm and pnpm do with the words after `--`.
+- The generic stack's old Rust code, replaced by the Rust stack, is removed.
+
+New ways to pass, each a place a wrong pass could come from:
+
+- `l1.banned_api_list` passes on a clippy `disallowed-*` list that only an `xtask` crate denies. Nothing in CI
+  has to run it; the in-CI checks say so separately.
+- A Rust crate behind an optional path dependency now counts as compiled, and so as reached by a CI lint or test
+  run, when a feature named on the command or a default feature turns it on.
+
+Known wrong results in this release:
+
+- Six wrong fails remain on the judged set, all type-checker checks on TypeScript and Python components
+  (configured, in CI, strict).
+- The audit reports a ledger rule whose source line moved, but only `slopdr garden` reports one whose line is gone.
+- pnpm is left out of the script-argument change: words after a script's name are still read as pnpm's own flags.
+- Under opencode only the audit command was run end to end (versions 1.18.25 and 2.6.5, non-interactive); under
+  Codex, `prove` and `verify-init` were not run past the point where they launch the application.
+
+Upgrade notes: the vendored scripts did not change. Re-running `slopdr vendor` may now print a note instead of
+editing the Ruff config (see above), and may name an `enforce_patterns` pattern that has no baseline; record it
+with `python3 .slop-dr/bin/check.py baseline --tool suppressions --rule <name>`.
 
 ## 0.40.0
 

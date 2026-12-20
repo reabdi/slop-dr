@@ -1700,7 +1700,10 @@ right call (a platform `skipif`, an optional dependency), so failing every new o
 ordinary pull requests in most repos. A repo whose own rule forbids them (`never skip a test`)
 names the patterns in the config's [`enforce_patterns`](configuration.md#top-level-keys), for
 example `["test-skip-py", "test-xfail-py"]`, after baselining the existing hits; the ratchet
-then fails on each new one, as it does for the other patterns.
+then fails on each new one, as it does for the other patterns. A pattern named there counts like
+the others everywhere: in the suppression-comments metric, in `l1.suppressions_ratcheted` (its
+hits need a baseline), in the suppression hot spots, and in `slopdr vendor`'s notes and upgrade
+baselines; `slopdr garden` no longer lists it under Observed.
 
 | Pattern | Files | Catches |
 |---|---|---|

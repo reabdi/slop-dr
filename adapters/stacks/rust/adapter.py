@@ -137,6 +137,21 @@ def _config_denies(repo: Path, listed: set[str], crate: str, names: tuple[str, .
     return None
 
 
+def _runner_denies(repo: Path, listed: set[str], crate: str, names: tuple[str, ...]) -> str | None:
+    """A local task runner that runs clippy with one of these lints denied: an `xtask/` crate at or above the crate
+    whose source holds the clippy argument list (`["clippy", "--workspace", "--", "-D", "warnings"]`). Read, never
+    run. ponytail: any such list in its source, whatever task holds it; an xtask elsewhere is not looked for"""
+    pat = re.compile(DENY.format("|".join(re.escape(n) for n in names)))
+    for d in ancestors(crate):
+        src = in_dir(d, "xtask/src") + "/"
+        for f in sorted(f for f in listed if f.startswith(src) and f.endswith(".rs")):
+            for m in re.finditer(r"\[([^\[\]]*)\]", _read(repo, f)):
+                words = re.findall(r'"([^"\\]*)"', m[1])
+                if words[:1] == ["clippy"] and "--" in words and pat.search(" ".join(words[words.index("--") + 1:])):
+                    return f"{f}: cargo {' '.join(words)} (a local task runner, `cargo xtask`)"
+    return None
+
+
 def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None = None) -> dict:
     mine = owned_files(files, component, owned)
     listed = set(files)
@@ -176,7 +191,7 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     # non-empty disallowed-* list, whose lint is not switched off (an `#![allow(clippy::all)]`, a lints table
     # allowing the style group) and is made to fail: the disallowed_* lints are warn-by-default, so they gate only
     # with a deny level, or `-D warnings` on a CI clippy run that reaches the component
-    lists, gating, silenced = set(), None, False
+    lists, gating, local, silenced = set(), None, None, False
     for c in mine_crates:
         cfg = next((p for d in ancestors(c) for n in ("clippy.toml", ".clippy.toml") if (p := in_dir(d, n)) in listed), None)
         data = _toml(repo, cfg) if cfg else None
@@ -190,18 +205,25 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
             continue
         lists |= have
         names = ("warnings", "clippy::all", "clippy::style", *(f"clippy::{LISTS[k]}" for k in have))
+        # a local task runner that denies them configures the list too; whether CI runs it is the in-CI checks' fact
         gating = gating or _config_denies(repo, listed, c, names) or next(
             (f"{wf}: {seg}" for wf, seg, _, t in clippy_runs if _denies(repo, files, wf, seg, tool_at(seg, t), names)),
             None)
+        local = local or _runner_denies(repo, listed, c, names)
     # one crate that switches the lints off leaves part of the component unguarded: no credit for any of it
+    # A list only a local runner denies is a banned-API list, and not a custom rule set: nothing but the person's
+    # own run of the task enforces it
+    local_only = gating is None and local is not None
+    gating = gating or local
     disallowed = bool(lists) and gating is not None and not silenced
     disallowed_miss = None
     if silenced:
         disallowed_miss = "a clippy.toml lists disallowed APIs, but a crate of this component switches those lints off"
     elif lists and not gating:
         disallowed_miss = (f"{(clippy_files or ['clippy.toml'])[0]} lists disallowed-{'/'.join(sorted(lists))}, but "
-                           "clippy's disallowed_* lints only warn: no deny level for them, and no CI clippy run that "
-                           "reaches this component passes `-D warnings`, so a banned call never fails a build")
+                           "clippy's disallowed_* lints only warn: no deny level for them, no CI clippy run that "
+                           "reaches this component passes `-D warnings`, and no xtask runs clippy with it, so a banned "
+                           "call never fails a build")
 
     # cargo-deny's `[bans] deny` list (crates the dependency graph must not hold), when CI runs cargo-deny's bans
     # check where it reads that deny.toml (its folder, or `--config`)
@@ -291,7 +313,7 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         or bool(banned),
         "banned_api_miss": disallowed_miss,
         "banned_api_tools": "clippy.toml disallowed-methods/-types/-macros (denied in CI) or cargo-deny `[bans] deny`",
-        "custom_rules": disallowed or dylint or bool(credited) or bool(semgrep) or bool(banned),
+        "custom_rules": disallowed and not local_only or dylint or bool(credited) or bool(semgrep) or bool(banned),
         "ci_tokens": {k: list(dict.fromkeys(v)) for k, v in tokens.items()},
         # the crate graph is the boundary (a crate uses only the crates its Cargo.toml names): no tool to read.
         # Rust files no crate builds (a fixture, a script) have no type checker the audit can see

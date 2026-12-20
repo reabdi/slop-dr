@@ -3057,8 +3057,9 @@ def run_audit(repo: Path, write: bool = True, full: bool = False) -> dict:
     register_ownership(files, owned)  # component adapters' checks read it through owned_files
 
     in_use = sorted({c["stack"] for c in comps} & set(adapters))
-    # observed patterns (test skips, retries) are the ratchet's to report; they are not suppression comments
-    patterns = [p for name in in_use for p in adapters[name].meta.get("suppressions", []) if not p.get("observed")]
+    # observed patterns (test skips, retries) are the ratchet's to report; they are not suppression comments, unless
+    # the config's enforce_patterns makes the ratchet fail on them
+    patterns = config.ratcheted([p for name in in_use for p in adapters[name].meta.get("suppressions", [])], cfg)
     found = check.scan_suppressions(repo, patterns, [f for f in files if not f.startswith(".slop-dr/")])
     found = counted(repo, found, patterns)
     per_comp: dict[str, dict[str, int]] = {}

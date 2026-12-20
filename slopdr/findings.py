@@ -2799,34 +2799,37 @@ def _calls_now(repo: Path, files: list[str], f: dict, stack: str) -> str | None:
             f"; /slop-dr:encode turns the rule into a check")
 
 
-SOURCE_REF = re.compile(r"^(.+):(\d+)$")
-
-
 def encoded_items(repo: Path, files: list[str]) -> dict[tuple[str, int], dict]:
     """{(instruction file, first line of the list item or paragraph, 0-based): ledger entry} for each ledger entry
     whose source_ref cites a line of a listed file: encode turned that item into a check, whether or not its prose
     was kept."""
     from slopdr.gitstats import ledger_entries
+    from slopdr.ledger import resolve_ref
     listed, out, texts = set(files), {}, {}
 
     def words(text) -> set[str]:
         return set(re.findall(r"[a-z_][a-z0-9_]{3,}", str(text or "").lower()))
     for e in ledger_entries(repo):
-        m = SOURCE_REF.match(str(e.get("source_ref") or ""))
+        ref = resolve_ref(repo, e, texts)
         # a ref into a file encode deleted the prose from cites a line that now says something else
-        if not m or m[1] not in listed or e.get("prose_removed") == m[1]:
+        if not ref or ref["path"] not in listed or e.get("prose_removed") == ref["path"] or ref["status"] == "gone":
             continue
-        lines = texts.setdefault(m[1], _read(repo, m[1]).splitlines())
-        if not 1 <= int(m[2]) <= len(lines):
+        lines = texts.setdefault(ref["path"], _read(repo, ref["path"]).splitlines())
+        if not 1 <= ref["line"] <= len(lines):
             continue
-        start = item_start(lines, int(m[2]) - 1)
+        start = item_start(lines, ref["line"] - 1)
         end = start + 1
         while end < len(lines) and lines[end].strip() and not PROSE_MARKER.match(lines[end].strip()) \
                 and not lines[end].lstrip().startswith(("#", "```", "~~~", "|")):
             end += 1
-        # ponytail: two shared words tell a moved line from the rule; a ref left behind by an edit above fails it
-        if len(words(" ".join(lines[start:end])) & words(f"{e.get('correction')} {e.get('subject')}")) >= 2:
-            out.setdefault((m[1], start), e)
+        if ref["status"] == "moved":  # the recorded line's text, found again: the evidence names where it is now
+            out.setdefault((ref["path"], start), {**e, "source_ref": f"{ref['path']}:{ref['line']}",
+                                                  "moved_from": e["source_ref"]})
+        # ponytail: with no hash (an entry from before 0.41.0), two shared words tell a moved line from the rule; a
+        # ref left behind by an edit above fails it
+        elif ref["status"] == "ok" or len(
+                words(" ".join(lines[start:end])) & words(f"{e.get('correction')} {e.get('subject')}")) >= 2:
+            out.setdefault((ref["path"], start), e)
     return out
 
 
@@ -3646,11 +3649,12 @@ def _runner_scripts(repo: Path, files: list[str], runs) -> list[tuple[str, str]]
     return out
 
 
-def _suppressions(repo, files, comps, adapters, result, counted_hits=None, dead: list | None = None) -> list[dict]:
+def _suppressions(repo, files, comps, adapters, result, counted_hits=None, dead: list | None = None,
+                  cfg: dict | None = None) -> list[dict]:
     """Suppression hot spots; with `dead`, the nolint comments that silence nothing go there as weakened gates
     (ranked with them, for every component, hot spot or not)."""
     stacks = {c["stack"] for c in comps.values()} & set(adapters)
-    patterns = [p for s in sorted(stacks) for p in adapters[s].meta.get("suppressions", []) if not p.get("observed")]
+    patterns = config.ratcheted([p for s in sorted(stacks) for p in adapters[s].meta.get("suppressions", [])], cfg or {})
     from slopdr.audit import DRAFT_SKIP_DIRS, counted
     # vendored and generated code is not the team's to clean up
     own = [f for f in files if not f.startswith(".slop-dr/") and not DRAFT_SKIP_DIRS & set(f.split("/")[:-1])]
@@ -4116,14 +4120,16 @@ def collect(repo: Path, files: list[str], cfg: dict, result: dict, suppressions:
              # a guardrail of the repo's own that checks imports is a boundary check: no "none between them"
              [] if any(e["imports"] for e in enforced) else
              _no_boundaries(repo, files, comps, result) + _go_no_boundaries(files, comps, result),
-             _suppressions(repo, files, comps, adapters, result, suppressions, dead)]
+             _suppressions(repo, files, comps, adapters, result, suppressions, dead, cfg)]
     encoded: list[dict] = []
     # a prose rule about imports is no finding beside the repo's own import check ("Already enforced"). Every prose
     # rule is shown, outside the caps: they rank last, and a cap made the list depend on what else was found
     prose = [f for f in _prose_rules(repo, files, comps, encoded)
              if not (IMPORT_RULE.search(f["text"]) and any(e["imports"] for e in enforced))]
     result["enforced"] += [{"text": f"a prose rule encoded as a check ({e.get('tool') or 'a check'}"
-                                    + (f" `{e['rule']}`" if e.get("rule") else "") + f", ledger {e.get('id')})",
+                                    + (f" `{e['rule']}`" if e.get("rule") else "") + f", ledger {e.get('id')}"
+                                    + (f"; its source_ref {e['moved_from']} moved here" if e.get("moved_from") else "")
+                                    + ")",
                             "evidence": str(e["source_ref"]), "imports": False} for e in encoded]
     # Weakened gates rank with inert_linter, before rule advice (the dead nolint ones from _suppressions)
     found.insert(next(i for i, kind in enumerate(found) if kind is inert) + 1, _weakened_gates(repo, files, comps, result, adapters, dead))

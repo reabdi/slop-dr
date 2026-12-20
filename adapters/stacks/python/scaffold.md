@@ -119,8 +119,11 @@ fixture would fail the team's existing CI. `slopdr vendor` (step 6 of encode) ad
 Ruff's `extend-exclude` itself when `.slop-dr/rules/fixtures/` holds a `.py` file and the Ruff
 config Ruff reads at the root (`ruff.toml`, `.ruff.toml`, or `[tool.ruff]` in `pyproject.toml`)
 does not exclude it yet, and prints `added ".slop-dr" to Ruff's extend-exclude in <file>`. Commit
-that change with the fixtures. When the config already sets `extend-exclude`, vendor leaves it
-alone and prints a note instead; add the entry by hand:
+that change with the fixtures. When the config already sets `extend-exclude`, or one of the repo's
+own check entries reads that file (its `paths` match it, as a checker that forbids ignore and
+exclude entries would), vendor leaves it alone and prints a note instead. Add the entry by hand when
+the team's Ruff run reaches `.slop-dr/` and the repo's rules allow it; when they forbid exclude
+entries and the team lints named folders only (`ruff check src tests`), leave it out:
 
 ```toml
 [tool.ruff]

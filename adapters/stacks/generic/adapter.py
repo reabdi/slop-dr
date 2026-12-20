@@ -7,8 +7,23 @@ import tomllib
 from functools import cache
 from pathlib import Path
 
-from slopdr.adapters import (ancestors, ast_grep_rules, banned_api_rules, _view_reaches, ci_runs, component_roots,
-                             _past_xargs, follow_scripts, in_dir, lookup_dirs, owned_files, ran, runs_token, segments, tool_at, words_of)
+from slopdr.adapters import (
+    _past_xargs,
+    _view_reaches,
+    ancestors,
+    ast_grep_rules,
+    banned_api_rules,
+    ci_runs,
+    component_roots,
+    follow_scripts,
+    in_dir,
+    lookup_dirs,
+    owned_files,
+    ran,
+    segments,
+    tool_at,
+    words_of,
+)
 from slopdr.semgrep import semgrep_rules
 
 CODE = (".go", ".rs", ".py", ".java", ".kt", ".rb", ".c", ".cc", ".cpp", ".cs", ".swift", ".php", ".js", ".ts", ".r",
@@ -48,7 +63,6 @@ ANDROID_LINT_TASK = re.compile(r"lint(?!Fix|Analyze|Report)(?:[A-Z]\w*)?")
 ABORT_OFF = re.compile(r"\babortOnError\s*(?:=\s*)?false\b|\bisAbortOnError\s*=\s*false\b")
 SHELLCHECK_HOOK = re.compile(r"(?m)^\s*-?\s*repo:\s*['\"]?https?://github\.com/(?:shellcheck-py/shellcheck-py"
                              r"|koalaman/shellcheck-precommit)\b")
-# linter configs of tools this stack does not read: found, they make the linter check "can't tell", not a fail
 # a crate-level (inner) allow naming `warnings`, `clippy::all` or `clippy::style` (the disallowed_* lints' group)
 SILENCED = re.compile(r"#!\[\s*allow\s*\([^)]*(?<![\w:])(?:warnings|clippy::all|clippy::style)\b(?!::)")
 
@@ -149,15 +163,6 @@ def _c_compiler(repo: Path, files: list[str], sources: list[str]) -> tuple[str, 
     return None
 
 
-def _disallowed(text: str) -> bool:
-    """A clippy.toml sets a non-empty disallowed-methods/-types/-macros list (comments may come first)."""
-    try:
-        data = tomllib.loads(text)
-    except tomllib.TOMLDecodeError:
-        return False
-    return any(isinstance(v := data.get(f"disallowed-{k}"), list) and v for k in ("methods", "types", "macros"))
-
-
 LINTER_CONFIGS = {".swiftlint.yml",
                   "detekt.yml", ".rubocop.yml", ".clang-tidy", "phpcs.xml", "phpcs.xml.dist", ".credo.exs",
                   "checkstyle.xml", "ruff.toml", ".ruff.toml", ".flake8", "eslint.config.js", "eslint.config.mjs",
@@ -240,11 +245,6 @@ def _checkstyle_phase(pom: str) -> int | None:
     return min(phases) if phases else None
 
 
-# These actions run `cargo clippy` with the step's `args`
-CLIPPY_ACTIONS = ("actions-rs/clippy-check@", "giraffate/clippy-action@", "auguwu/clippy-action@",
-                  "clechasseur/rs-clippy-check@")
-
-
 def _maven_runs(seg: str, bound: int | None) -> bool:
     words = ran(seg, {"mvn", "mvnw"})
     at = 0 if words else None
@@ -320,34 +320,16 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     rust = bool(found("Cargo.toml")) and (bool(built) or any(crate_of(f) is None for f in rs))
     if rust:  # Rust code is read by the rust stack (configs written before it existed name generic)
         return _rust().facts(repo, files, component, owned)
-    if not rust and found("go.mod") and any(f.endswith(".go") for f in mine):
+    if found("go.mod") and any(f.endswith(".go") for f in mine):
         return GO.facts(repo, files, component, owned)
+    # Rust in a crate whose Cargo.toml is neither at or above the component nor its own: the compiler builds it
     compiled = bool(built)
-    clippy = rust and (bool(found("clippy.toml", ".clippy.toml")) or any(
-        re.search(r"(?m)^\[(workspace\.)?lints\.clippy\]", _read(repo, f)) for f in found("Cargo.toml"))
-        or any(runs_token(c, "cargo clippy") or c.startswith(CLIPPY_ACTIONS) for c in commands))
-    # clippy.toml's disallowed-methods/-types/-macros list (non-empty) bans named APIs (rust-lang clippy, "Lint
-    # Configuration"): a banned-API list and a project-specific rule
-    disallowed = rust and any(_disallowed(_read(repo, f)) for f in found("clippy.toml", ".clippy.toml"))
-    # a crate root's `#![allow(warnings)]` or `#![allow(clippy::all)]` turns the warn-level disallowed_* lints off
-    # for the whole crate, whatever `-D warnings` says (vendored crates): one such crate voids the list
-    if disallowed:
-        mine_crates = {next((d for d in ancestors(posixpath.dirname(f) or ".") if d in crates), None)
-                       for f in mine if f.endswith(".rs")} - {None}
-        disallowed = not any(SILENCED.search(_read(repo, in_dir(c, f"src/{root}")))
-                             for c in mine_crates for root in ("lib.rs", "main.rs")) and not any(
-            _cargo_silenced(_read(repo, in_dir(d, "Cargo.toml"))) for d in {a for c in mine_crates for a in ancestors(c)}
-            if in_dir(d, "Cargo.toml") in listed)
     # a search CI fails on bans what it matches, in a component of code (a shell-only one is not judged by it)
     banned = ban_searches(runs, [f for f in mine if f.endswith(CODE)])
-    if rust:
-        tokens["linter"] += ["cargo clippy"] + [c for c in commands if c.startswith(CLIPPY_ACTIONS)]
-        tokens["typechecker"] += ["cargo check", "cargo build", "cargo clippy", "cargo test",
-                                  "cargo nextest run", "cargo insta test"]  # each compiles it
 
     # C/C++ sources a Dockerfile or Makefile compiles by name have a compiler the audit can
     # read: it type-checks them, so a CI step must run it (else the in-CI check fails rather than not applying)
-    cc = _c_compiler(repo, files, [f for f in mine if f.endswith(C_SOURCES)]) if not rust else None
+    cc = _c_compiler(repo, files, [f for f in mine if f.endswith(C_SOURCES)])
     if cc:
         tokens["typechecker"] += list(C_COMPILERS) + ["make", "cmake --build"]
 
@@ -398,7 +380,7 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         tokens["typechecker"] += ["phpstan"]
         level = re.search(r"(?m)^\s+level:\s*['\"]?(\w+)", _read(repo, stans[0]))
     phpstan_strict = bool(stans) and bool(level) and (level[1] == "max" or level[1].isdigit() and int(level[1]) >= 9)
-    linter = ("clippy" if clippy else "checkstyle" if maven or gradle else "lintr" if lintr
+    linter = ("checkstyle" if maven or gradle else "lintr" if lintr
               else "Android Lint" if android_lint else "shellcheck" if shellcheck else "phpstan" if stans
               else "ast-grep" if rules or sgconfig else None)
     others = sorted(found(*LINTER_CONFIGS)) if linter is None else []
@@ -413,12 +395,12 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         "typechecker": "cargo check" if compiled else "phpstan" if stans else cc[0] if cc else None,
         "strict": compiled or phpstan_strict or bool(cc and cc[1]),  # Rust's type checking has no lax mode
         "boundaries": False,
-        "banned_api": bool(banned_api_rules(repo, credited)) or bool(semgrep) or disallowed or bool(banned),
-        "custom_rules": rules or disallowed or bool(banned),
+        "banned_api": bool(banned_api_rules(repo, credited)) or bool(semgrep) or bool(banned),
+        "custom_rules": rules or bool(banned),
         "ci_tokens": {k: list(dict.fromkeys(v)) for k, v in tokens.items()},
         # the generic stack cannot see a compiler (other than Rust's) or a boundary tool: those checks are not
         # scored unless declared
-        "unknown": ["boundaries"] if rust or stans or cc else ["typechecker", "boundaries"],
+        "unknown": ["boundaries"] if stans or cc else ["typechecker", "boundaries"],
         "unrecognised": {"linter": unread} if unread else {},
         "unknown_ci": [],
         # the build tool commands whose build file this stack read for its linter: understood, not opaque

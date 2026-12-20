@@ -383,6 +383,21 @@ def _selects(targets: list[tuple[str, bool, bool]], picked: set[str], token: str
         for kind, test, bench in targets)
 
 
+def _features_on(manifest: dict, given: list[str], no_default: bool) -> set[str]:
+    """The features (and the `dep:x` / `x/feat` entries they enable) a build of the package turns on: the ones
+    given with `--features` (`pkg/feat` counts as `feat`: ponytail, not checked against the package's name), and
+    `default` unless `--no-default-features`, followed through its `[features]` table."""
+    table = manifest.get("features") if isinstance(manifest.get("features"), dict) else {}
+    todo = [f.rpartition("/")[2] for f in given] + ([] if no_default else ["default"])
+    on = set()
+    while todo:
+        f = todo.pop()
+        if f not in on:
+            on.add(f)
+            todo += [str(x) for x in table.get(f) or [] if isinstance(x, str)]
+    return on
+
+
 def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, owned: list[str],
                    files: list[str]) -> bool | None:
     """A cargo command reaches the files of the crates it builds: the package of the manifest where it runs (or
@@ -393,7 +408,7 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
     # `cargo hack <command>` runs that cargo command (over feature sets): read as it
     base, names, exclude, everything, i = posixpath.normpath(cwd or "."), [], [], False, len(token.split())
     token = token.replace("cargo hack ", "cargo ", 1)
-    manifest, picked, no_deps, all_features = None, set(), False, False
+    manifest, picked, no_deps, all_features, no_default, features = None, set(), False, False, False, []
     while i < len(view):
         flag, eq, value = view[i].partition("=")
         i += 1
@@ -403,6 +418,7 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
             picked.add(TARGET_FLAGS[flag])
         no_deps = no_deps or flag == "--no-deps"
         all_features = all_features or flag == "--all-features"
+        no_default = no_default or flag == "--no-default-features"
         if flag in ("--workspace", "--all"):
             everything = True
         elif flag in _CARGO_VALUED or re.fullmatch(r"-p\S+", flag):
@@ -420,6 +436,8 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
                 names.append(value.split("@")[0])
             elif flag == "--exclude":
                 exclude.append(value)
+            elif flag in ("--features", "-F"):  # `a,b` or `"a b"`, repeatable
+                features += [f for f in re.split(r"[,\s]+", value) if f]
     data = _per_list(_CARGO, files, lambda: {f: _toml(repo, f) or {} for f in _listed(files)
                                              if posixpath.basename(f) == "Cargo.toml"})
     dir_of = {posixpath.dirname(f) or ".": f for f in data}
@@ -477,12 +495,14 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
         while todo:
             d = todo.pop()
             pkg = data[dir_of[d]]
+            on = _features_on(pkg, features if d in direct else [], no_default and d in direct)
             for table in ("dependencies", "dev-dependencies", "build-dependencies"):
                 if table == "dev-dependencies" and not (dev and d in direct):
                     continue
                 for name, dep in (pkg.get(table) or {}).items():
-                    if isinstance(dep, dict) and dep.get("optional") is True and not all_features:
-                        continue  # built only with a feature that names it (ponytail: `--features` not read)
+                    if isinstance(dep, dict) and dep.get("optional") is True and not all_features \
+                            and not ({name, f"dep:{name}"} & on or any(f.startswith(f"{name}/") for f in on)):
+                        continue  # built only with a feature that names it
                     if isinstance(dep, dict) and dep.get("workspace") is True and ws:
                         dep, at = wsdeps.get(name), ws
                     else:

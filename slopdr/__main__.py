@@ -9,6 +9,7 @@ from slopdr import (
     audit,
     garden,
     harvest,
+    install_agent,
     ledger,
     prove,
     remove,
@@ -26,6 +27,8 @@ def main(argv: list[str]) -> int:
         return scorecard.cli(argv[1:])
     if argv[:1] == ["remove"]:
         return remove.cli(argv[1:])
+    if argv[:1] == ["install-agent"]:
+        return install_agent.cli(argv[1:])
     parser = argparse.ArgumentParser(prog="slopdr")
     parser.add_argument("--version", action="version", version=VERSION)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -34,6 +37,8 @@ def main(argv: list[str]) -> int:
     sub.add_parser("harvest", help="list reverts and resolved review threads as candidate checks", add_help=False)
     sub.add_parser("scorecard", help="score the audit against hand-checked answer keys", add_help=False)
     sub.add_parser("remove", help="list (or with --yes, delete) what Slop Doctor added to the repo", add_help=False)
+    sub.add_parser("install-agent", help="add the skills and slash commands to opencode (--remove deletes them)",
+                   add_help=False)
     run = sub.add_parser("audit", help="audit the repository and write .slop-dr/audit.md")
     run.add_argument("--repo", type=Path, default=Path("."), help="target repository (default: .)")
     run.add_argument("--dry-run", action="store_true",

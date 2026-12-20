@@ -133,7 +133,9 @@ class GardenTest(unittest.TestCase):
         cfg["checks"].append({"tool": "ast-grep", "format": "ast_grep", "command": "ast-grep scan --json", "cwd": "."})
         (repo / ".slop-dr/config.json").write_text(json.dumps(cfg))
         lines = section(run(repo)[1], "## Ledger").strip().splitlines()
-        self.assertEqual(lines, ["- no-tool: tool eslint has no check entry in the config",
+        self.assertEqual(lines, [("- no-tool: tool eslint has no check entry in the config, so the ratchet never "
+                                  "runs it; add one to `checks` in .slop-dr/config.json (a tool with no normalizer, "
+                                  "such as import-linter, runs as a `generic` wrapper that reports the entry's rule)"),
                                  "- sg-gone: ast-grep rule gone-rule has no rule file",
                                  "- trig: trigger path nowhere/** matches no file"])
 

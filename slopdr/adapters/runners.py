@@ -1450,7 +1450,8 @@ def _cargo_alias(repo: Path, listed: set[str], words: list[str], cwd: str | None
                  depth: int = 3) -> list[tuple[str, str | None]] | None:
     """The runs of a cargo alias (`.cargo/config.toml` `[alias] xtask = "run --package xtask --"`, at or above the
     working directory): the command it stands for, or, for `cargo run -p <crate> -- <task>`, the commands that
-    crate's source runs for the task (an xtask, read like a make recipe). None when the subcommand is no alias."""
+    crate's source runs for the task (an xtask, read like a make recipe), written out or through an alias. None when
+    the subcommand is no alias and no such `cargo run`."""
     words = [words[0], *words[2:]] if words[1:2] and words[1].startswith("+") else words
     if len(words) < 2 or depth < 1 or "$" in (cwd or ""):
         return None
@@ -1463,9 +1464,12 @@ def _cargo_alias(repo: Path, listed: set[str], words: list[str], cwd: str | None
                 break
         if alias is not None:
             break
-    if not alias:
+    # `cargo run -p xtask -- <task>` written out is read as the alias would be; any other crate's source (a whole
+    # CLI) is not read for what it runs
+    if not alias and not (words[1] == "run" and any(
+            words[i] in ("-p", "--package") and words[i + 1] == "xtask" for i in range(len(words) - 1))):
         return None
-    full = ["cargo", *alias, *words[2:]]
+    full = ["cargo", *alias, *words[2:]] if alias else list(words)
     if full[1] != "run":
         return _cargo_alias(repo, listed, full, cwd, depth - 1) or [(shlex.join(full), cwd)]
     head, _, args = full[2:], None, []

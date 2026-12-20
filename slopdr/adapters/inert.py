@@ -203,6 +203,8 @@ def _inert(words: list[str]) -> bool:
     django = words[1:] if PYTHON.fullmatch(first) else words
     if django and posixpath.basename(django[0]) in ("manage.py", "django-admin") and django[1:2] == ["makemigrations"]:
         return True  # writes or checks migration files: no lint, type check or test
+    if first == "cargo" and [w for w in words[1:3] if not w.startswith("+") and w != "hack"][:1] == ["doc"]:
+        return True  # rustdoc builds the docs (`cargo +nightly doc`, `cargo hack doc`): no lint, type check or test
     if first == "cargo" and words[1:2] == ["sqlx"] and words[2:3] and words[2] in ("database", "migrate"):
         return True  # sqlx-cli creating or migrating the test database
     if first == "go" and words[1:3] == ["tool", "cover"]:

@@ -1,4 +1,5 @@
 """Record a human correction that was turned into an enforced check."""
+import hashlib
 import json
 import re
 from pathlib import Path
@@ -6,6 +7,56 @@ from pathlib import Path
 from slopdr.config import CONFIG_PATH, load_config
 
 SOURCES = ("typed", "pr-comment", "revert", "prose")
+SOURCE_REF = re.compile(r"^(.+):(\d+)$")
+
+
+LIST_MARKER = re.compile(r"^\s*(?:[-*+]|\d+[.)])\s+")
+
+
+def line_hash(line: str) -> str:
+    """The hash of a line's text, without a list marker and with whitespace runs folded, so a re-indented or
+    renumbered rule still matches."""
+    return hashlib.sha256(" ".join(LIST_MARKER.sub("", line).split()).encode()).hexdigest()[:16]
+
+
+def _lines(repo: Path, rel: str, cache: dict) -> list[str]:
+    if rel not in cache:
+        try:
+            cache[rel] = (Path(repo) / rel).read_text(encoding="utf-8", errors="replace").splitlines()
+        except OSError:  # gone, or a folder
+            cache[rel] = []
+    return cache[rel]
+
+
+def source_hash(repo: Path, source_ref: str | None, prose_removed: str | None) -> str | None:
+    """The hash of the line a `path:line` source_ref cites, read when the entry is recorded; None for another kind
+    of ref, a blank or missing line, or a file the prose was removed from (the line there now is another one)."""
+    m = SOURCE_REF.match(source_ref or "")
+    if not m or m[1] == prose_removed:
+        return None
+    lines = _lines(repo, m[1], {})
+    n = int(m[2])
+    return line_hash(lines[n - 1]) if 1 <= n <= len(lines) and lines[n - 1].strip() else None
+
+
+def resolve_ref(repo: Path, entry: dict, cache: dict) -> dict | None:
+    """Where an entry's `path:line` source_ref points now: {"path", "line", "status"}, None for another kind of ref.
+    With the line's hash recorded, status is "ok" when the line still holds that text, "moved" (line is the nearest
+    line that does) when it moved, "gone" when no line of the file does. An entry without a hash (recorded before
+    0.41.0) keeps its line as written, status None. `cache` holds each file's lines, read once."""
+    m = SOURCE_REF.match(str(entry.get("source_ref") or ""))
+    if not m:
+        return None
+    path, line, digest = m[1], int(m[2]), entry.get("source_hash")
+    if not isinstance(digest, str) or entry.get("prose_removed") == path:
+        return {"path": path, "line": line, "status": None}
+    lines = _lines(repo, path, cache)
+    if 1 <= line <= len(lines) and line_hash(lines[line - 1]) == digest:
+        return {"path": path, "line": line, "status": "ok"}
+    found = [i for i, text in enumerate(lines, 1) if text.strip() and line_hash(text) == digest]
+    if not found:
+        return {"path": path, "line": line, "status": "gone"}
+    return {"path": path, "line": min(found, key=lambda i: (abs(i - line), i)), "status": "moved"}
 
 
 def add_entry(repo: Path, *, correction: str, source: str, rung: int, tool: str | None, rule: str | None,
@@ -47,7 +98,7 @@ def add_entry(repo: Path, *, correction: str, source: str, rung: int, tool: str 
     entry = {"id": stem, "correction": correction, "source": source, "rung": rung, "tool": tool, "rule": rule,
              "baseline_count": baseline_count, "fixtures": fixtures, "prose_removed": prose_removed, "date": date,
              "component": component, "subject": subject, "source_ref": source_ref,
-             "trigger": trigger, "question": question}
+             "source_hash": source_hash(repo, source_ref, prose_removed), "trigger": trigger, "question": question}
     path = folder / f"{stem}.json"
     path.write_text(json.dumps(entry, sort_keys=True, indent=2) + "\n")
     return path

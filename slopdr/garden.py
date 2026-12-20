@@ -10,7 +10,7 @@ import re
 import subprocess
 from pathlib import Path
 
-from slopdr import VERSION, audit, check, config, findings, gitstats, maps, vendor
+from slopdr import VERSION, audit, check, config, findings, gitstats, ledger, maps, vendor
 from slopdr.adapters import load_adapters, load_component_adapters
 
 
@@ -100,9 +100,13 @@ def _rule_ids(repo: Path, files: list[str]) -> set[str]:
 def ledger_section(repo: Path, files: list[str], cfg: dict) -> list[dict]:
     tools = {e.get("tool") for e in cfg["checks"] if isinstance(e, dict)} if isinstance(cfg["checks"], list) else set()
     rule_ids = None
-    out = []
+    out, cache = [], {}
     for e in gitstats.ledger_entries(repo):
         eid, tool = str(e.get("id")), e.get("tool")
+        ref = ledger.resolve_ref(repo, e, cache)
+        if ref and ref["status"] in ("moved", "gone"):
+            out.append({"entry": eid, "problem": f"source_{ref['status']}", "ref": e["source_ref"],
+                        "path": ref["path"], "line": ref["line"]})
         if isinstance(tool, str) and tool != check.SUPPRESSIONS_TOOL and tool not in tools:
             out.append({"entry": eid, "problem": "no_check_entry", "tool": tool})
         # a rule the entry records, switched off since in the config of a component it names (ruff, ESLint,
@@ -145,8 +149,11 @@ def instruction_files(repo: Path, files: list[str], cfg: dict) -> dict:
         items.setdefault((c["file"], start), {"file": c["file"], "line": start + 1, "text": findings.cut_line(
             lines[start].strip() + " " + " ".join(lines[j].strip() for j in range(start + 1, c["line"])))
             if start != c["line"] - 1 else c["text"]})
-    # a line a ledger entry's source_ref cites is answered: encode turned it into that entry
-    answered = {str(e.get("source_ref")) for e in gitstats.ledger_entries(repo)}
+    # a line a ledger entry's source_ref cites is answered: encode turned it into that entry (found by its text when
+    # the entry recorded it and the line moved)
+    cache: dict = {}
+    answered = {f"{r['path']}:{r['line']}" for e in gitstats.ledger_entries(repo)
+                if (r := ledger.resolve_ref(repo, e, cache)) and r["status"] != "gone"}
     return {"files": len(chosen), "lines": total, "budget": budget,
             "candidates": [c for c in items.values() if f"{c['file']}:{c['line']}" not in answered]}
 
@@ -166,8 +173,9 @@ def observed(repo: Path, files: list[str], cfg: dict, result: dict) -> list[dict
              for c in result["components"] for k in c["checks"] if k.get("observed")]
     adapters = load_adapters()
     stacks = sorted({c["stack"] for c in cfg["components"]} & set(adapters))
-    patterns = sorted((p for s in stacks for p in adapters[s].meta.get("suppressions", []) if p.get("observed")),
-                      key=lambda p: p["name"])
+    every = [p for s in stacks for p in adapters[s].meta.get("suppressions", [])]
+    enforced = config.ratcheted(every, cfg)  # an observed pattern enforce_patterns names fails the check: not observed
+    patterns = sorted((p for p in every if p.get("observed") and p not in enforced), key=lambda p: p["name"])
     hits = check.scan_suppressions(repo, patterns, [f for f in files if not f.startswith(".slop-dr/")])
     rows += [{"pattern": p["name"], "found": sum(h["rule"] == p["name"] for h in hits)} for p in patterns]
     return rows
@@ -201,9 +209,15 @@ def _fmt_side(side: dict | None) -> str:
     return f"level {level}, {side['progress'][0]} of {side['progress'][1]}"
 
 
-LEDGER_TEXT = {"no_check_entry": "tool {tool} has no check entry in the config",
+LEDGER_TEXT = {"no_check_entry": "tool {tool} has no check entry in the config, so the ratchet never runs it; add "
+                                 "one to `checks` in .slop-dr/config.json (a tool with no normalizer, such as "
+                                 "import-linter, runs as a `generic` wrapper that reports the entry's rule)",
                "rule_file_gone": "ast-grep rule {rule} has no rule file",
                "trigger_matches_nothing": "trigger path {glob} matches no file",
+               "source_moved": "source_ref {ref} moved to line {line}; set it to {path}:{line}",
+               "source_gone": "source_ref {ref}: no line of {path} holds the text it cited, so the rule was "
+                              "reworded or deleted; point source_ref at the reworded line and drop source_hash, or, "
+                              "when the prose is gone, set prose_removed to {path}",
                "rule_off": "{tool} rule {rule} is no longer switched on in the config, so nothing enforces it",
                "rule_nowhere": "{tool} rule {rule}: its `files` globs match no file (depguard matches absolute paths; "
                                "start a glob with `**/`), so nothing enforces it"}

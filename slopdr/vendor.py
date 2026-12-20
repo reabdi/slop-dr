@@ -20,7 +20,7 @@ from slopdr.check import (
     scan_suppressions,
     write_baseline,
 )
-from slopdr.config import ConfigError, load_config, path_matches
+from slopdr.config import ConfigError, load_config, path_matches, ratcheted
 from slopdr.data import data_dir
 
 PACKAGE = Path(__file__).resolve().parent
@@ -461,19 +461,20 @@ def vendor(repo: Path, pr_template: bool = False) -> list[str]:
 
 
 def _new_patterns(repo: Path, new: bytes) -> list[dict]:
-    """The patterns an upgrade adds to the vendored list, observed ones left out. None on first adoption: then the
+    """The patterns an upgrade adds to the vendored list. None on first adoption: then the
     adoption steps baseline every pattern, and vendor's note names the ones with comments."""
     try:
         old = {p.get("name") for p in json.loads((repo / ".slop-dr/bin/suppressions.json").read_text())}
     except (OSError, ValueError, AttributeError):
         return []
-    return [p for p in json.loads(new) if p["name"] not in old and not p.get("observed")]
+    return [p for p in json.loads(new) if p["name"] not in old]
 
 
 def _baseline_new_patterns(repo: Path, cfg: dict, patterns: list[dict]) -> None:
     """Baseline the comments an upgrade's new patterns find, in the upgrade itself. Without it the upgrade passes
     (the base branch's copy judges it) and the next pull request fails on comments it never touched. A new baseline
     file is not growth: the ratchet compares only baselines the base already had."""
+    patterns = ratcheted(patterns, cfg)  # an observed pattern the ratchet does not fail on needs no baseline
     if not patterns:
         return
     files = [f for f in list_files(repo) if not f.startswith(".slop-dr/") and not path_matches(f, cfg.get("exclude", []))]
@@ -570,12 +571,25 @@ def _excluded(data: dict) -> bool:
                for p in (data.get(k) if isinstance(data.get(k), list) else []))
 
 
+def _watched_by(repo: Path, name: str) -> str | None:
+    """The tool of the first check entry whose `paths` match the file, or None (also for an unreadable config)."""
+    try:
+        checks = load_config(repo)["checks"]
+    except ConfigError:
+        return None
+    for entry in checks if isinstance(checks, list) else []:
+        if isinstance(entry, dict) and "paths" in entry and path_matches(name, entry["paths"]):
+            return str(entry.get("tool"))
+    return None
+
+
 def exclude_fixtures(repo: Path) -> str | None:
     """Add ".slop-dr" to Ruff's extend-exclude when bad Python fixtures sit under .slop-dr/rules/fixtures/ and the
     Ruff config does not exclude the folder, so the team's own `ruff check .` does not flag them (the proof commands
     name a fixture on the command line, which Ruff lints anyway). The line it printed, or None when there was nothing
     to do. A config it cannot edit safely (an extend-exclude already set, or a file that would not parse) is left
-    alone, with the line to add."""
+    alone, with the line to add, and so is a config one of the repo's own check entries reads (its `paths` match
+    the file): such a check may forbid exclude entries, and the edit would fail the ratchet."""
     repo = Path(repo)
     found = _ruff_config(repo)
     if found is None or not any((repo / FIXTURES).rglob("*.py")) or _excluded(found[1]):
@@ -586,6 +600,9 @@ def exclude_fixtures(repo: Path) -> str | None:
                f"{name}" + (", under [tool.ruff]" if name == "pyproject.toml" else ""))
     if "extend-exclude" in data:
         return by_hand
+    if tool := _watched_by(repo, name):
+        return (f"{by_hand}, if `ruff check` reaches {FIXTURES}/ and your `{tool}` check allows it (vendor left "
+                f"{name} alone because that check reads it)")
     text = (repo / name).read_text(encoding="utf-8")
     if name != "pyproject.toml":  # a top-level key goes before the first table
         m = re.search(r"^\s*\[", text, re.MULTILINE)
@@ -650,10 +667,11 @@ def _unbaselined_suppressions(repo: Path) -> list[str]:
     try:
         patterns = json.loads((repo / ".slop-dr/bin/suppressions.json").read_text())
         known = {rule for tool, rule in load_baselines(repo) if tool == SUPPRESSIONS_TOOL}
-        exclude = load_config(repo).get("exclude", [])
+        cfg = load_config(repo)
+        exclude = cfg.get("exclude", [])
     except (OSError, ValueError, ConfigError):  # nothing vendored yet, or a broken file the ratchet reports itself
         return []
-    patterns = [p for p in patterns if isinstance(p, dict) and not p.get("observed") and p.get("name") not in known]
+    patterns = [p for p in ratcheted([p for p in patterns if isinstance(p, dict)], cfg) if p.get("name") not in known]
     files = [f for f in list_files(repo) if not f.startswith(".slop-dr/") and not path_matches(f, exclude)]
     counts = Counter(hit["rule"] for hit in scan_suppressions(repo, patterns, files))
     return [f"{n} `{name}` suppression comment{'s' if n > 1 else ''} and no baseline for them, so the ratchet fails "

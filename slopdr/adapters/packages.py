@@ -229,6 +229,12 @@ def _package_scripts_(repo: Path, listed: set[str], words: list[str], cwd: str |
             every = True  # pnpm's --parallel in a workspace runs recursively
         elif not flag.startswith("-"):
             rest.append(args[i - 1])
+            # yarn and bun pass everything after the script's name on to it (`yarn test --coverage`); npm and
+            # pnpm only what follows `--`, read above (pnpm's own flags, `--parallel`, may follow the name)
+            if pm in ("yarn", "bun") and len(rest) == 1 + (rest[0] in ("run", "run-script")) \
+                    and rest[-1] not in PM_BUILTINS and rest[0] not in ("workspace", "workspaces", "exec"):
+                extra = args[i + (args[i:i + 1] == ["--"]):]
+                break
     if pm == "yarn" and rest[:2] == ["workspaces", "foreach"]:
         every, rest = True, rest[2:]
     elif pm == "yarn" and rest[:1] == ["workspace"] and len(rest) > 1:

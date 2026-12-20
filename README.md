@@ -135,6 +135,26 @@ Codex's default sandbox keeps `.git` read-only and asks before it starts a serve
 neither to plan or check, but committing the result and launching the app for `prove` or
 `verify-init` need your approval, so run those two in an interactive session.
 
+### opencode
+
+[opencode](https://opencode.ai) has no plugin marketplace, so install from a clone:
+
+```
+git clone https://github.com/reabdi/slop-dr && cd slop-dr
+python3 bin/slopdr install-agent opencode
+```
+
+That writes six paths into opencode's config folder (`~/.config/opencode`) and prints them: the
+symlink `skills/slop-dr`, to the clone's `skills/`, and the commands `/slop-dr-audit`, `/slop-dr-encode`,
+`/slop-dr-garden`, `/slop-dr-prove` and `/slop-dr-verify-init`. Each command names the absolute path of
+its skill file and of `bin/slopdr`, so run the install again if you move the clone. With
+`--repo <dir>` it writes into `<dir>/.opencode` instead, for one repository; `--remove` deletes what it
+wrote, and nothing else. opencode also loads the skills by itself when a request fits one; it lists
+them as `audit`, `encode` and so on, so another skill with the same name can be chosen instead, and the
+`/slop-dr-*` commands avoid that. Prefer the commands: opencode cuts a long skill (`audit`) short, and with it
+the line that tells the agent where the skill lives; the commands give that path. The reminder hook is not shipped for opencode. `verify-init` writes its
+per-component skill under `.claude/skills/`, which opencode reads too.
+
 ## What it changes in your repo
 
 Nothing until you adopt it. Everything it writes is a plain file you review and commit.

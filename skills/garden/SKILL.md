@@ -61,9 +61,12 @@ repo. Do not paste the whole report back; name the lines that matter.
 - **Maps**: a map `paths` glob that matches no file (the code moved or was deleted), and a map
   whose files had commits after the map itself last changed (the map may no longer describe
   them; the number is how many such commits).
-- **Ledger**: an entry whose `tool` has no check entry in `.slop-dr/config.json` (the check it
-  recorded no longer runs), an ast-grep entry whose rule file is gone, and a triggered question
-  whose trigger path matches no file (it will never be asked).
+- **Ledger**: an entry whose `tool` has no check entry in `.slop-dr/config.json` (the ratchet
+  does not run the check it recorded; the fix is to add the entry the line names, a `generic`
+  wrapper for a tool such as import-linter), an entry whose `source_ref` line moved (garden names
+  the new line; update `source_ref` to it) or is gone (the rule was reworded or deleted), an
+  ast-grep entry whose rule file is gone, and a triggered question whose trigger path matches no
+  file (it will never be asked).
 - **Instruction files**: the total lines in `CLAUDE.md`, `AGENTS.md`, `REVIEW.md`, and
   `.claude/rules/` against the line budget (`garden.instruction_line_budget` in the config,
   default 200), then each line that reads as a rule (it says never, always, must, do not, don't,

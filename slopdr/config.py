@@ -294,6 +294,13 @@ def draft_config(roots: list[dict], extra: list[dict] = (), exclude: list[str] =
             "exclude": sorted(exclude)}
 
 
+def ratcheted(patterns: list[dict], cfg: dict) -> list[dict]:
+    """The suppression patterns the ratchet fails on: every one not observed, and the observed ones the config's
+    `enforce_patterns` names. The audit, garden and vendor count these, as check.py does."""
+    enforced = cfg.get("enforce_patterns") or []
+    return [p for p in patterns if not p.get("observed") or p.get("name") in enforced]
+
+
 def write_config(repo: Path, cfg: dict) -> None:
     path = Path(repo) / CONFIG_PATH
     path.parent.mkdir(parents=True, exist_ok=True)

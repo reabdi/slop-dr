@@ -419,7 +419,8 @@ violation in that file then passes, and the audit no longer counts the rule ther
 
 An import-linter contract has no baseline here: its existing violations go in the contract's
 `ignore_imports`, and it must be shown to fail and to see every package it names, as the Python
-scaffold's option B says, because a contract can pass while checking nothing.
+scaffold's option B says, because a contract can pass while checking nothing. The ratchet runs it
+only through a check entry; step 8 says what to add.
 
 ## 6. Make sure CI runs the ratchet
 
@@ -482,7 +483,8 @@ supported:
   writes the code the check would reject). Leave the line as it is. The ledger entry's
   `--source-ref` (step 8) links the line to the check: the audit then lists the rule under
   "Already enforced here" instead of as a prose rule a check could enforce, with no
-  `.slop-dr/aside.json` entry. If the line later moves, update the entry's `source_ref`.
+  `.slop-dr/aside.json` entry. The entry records the line's text too, so when the line later
+  moves the audit still finds it and `slopdr garden` names the new line to put in `source_ref`.
 - **Remove it** when two versions would drift apart. A rule is often a clause inside a line, or
   one of several rules on a line, next to history or facts that are not enforced. Delete the line
   when it holds only the enforced rule; otherwise rewrite it so the enforced rule is gone and
@@ -522,8 +524,15 @@ slopdr ledger add --repo . \
   count the revert as answered (an entry answers it when its `--source-ref` holds 7 to 40 hex
   digits of the revert or the reverted commit). Omit it for `typed`.
 - `--rung`: 1 to 5, from step 2.
-- `--tool` and `--rule`: the check's tool and the rule id the tool reports; omit both at rungs 4
-  and 5.
+- `--tool` and `--rule`: the `tool` of the check entry in `.slop-dr/config.json` that runs the
+  rule, and the rule id that check reports (the ast-grep rule's `id`, a linter code such as
+  `TID251`, a generic checker's `rule`); `check.py check` matches both to print the correction.
+  Omit both at rungs 4 and 5. A rule that only the team's own lint step runs still needs a check
+  entry, or `slopdr garden` reports the ledger entry as having none: for an import-linter
+  contract, tell the person and add a `"format": "generic"` entry whose command runs
+  `lint-imports` (with `PYTHONPATH=src` in a `src/` layout) and prints one finding per broken
+  contract with the contract's `id` as `rule`; then pass `--tool` with that entry's `tool` and
+  `--rule` with the contract `id`.
 - `--baseline-count`: the `total` from the rule's baseline file, or 0.
 - `--component`: the component the rule covers, from step 1. Always pass it, once per component
   the rule covers (`--component api --component worker`), so each component's history counts the
@@ -605,7 +614,7 @@ over the same tree, and they know nothing of the baseline or of which files are 
      | ESLint flat config (`eslint.config.*`) | a global ignores entry as its own array item, `{ ignores: [".slop-dr/", ".claude/skills/verify-*/"] }`, or both patterns in the one it has; a legacy `.eslintrc*` already skips folders whose names start with `.` |
      | Prettier (`prettier --check .`) | the lines `.slop-dr/` and `.claude/skills/verify-*/` in `.prettierignore` (create it if missing) |
      | Ruff, when its config selects `PGH004` (through `PGH` or `ALL`; `vendor` prints a note) | `extend-exclude = [".slop-dr", ".claude/skills/verify-*"]` under `[tool.ruff]` (in `ruff.toml`, at the top level) |
-     | Ruff, for the bad fixtures under `.slop-dr/rules/fixtures/` | nothing: `slopdr vendor` adds `extend-exclude = [".slop-dr"]` to the Ruff config itself and says so (`added ".slop-dr" to Ruff's extend-exclude in <file>`); commit that change. When the config already sets `extend-exclude`, vendor prints a note and you add `".slop-dr"` to that list |
+     | Ruff, for the bad fixtures under `.slop-dr/rules/fixtures/` | nothing: `slopdr vendor` adds `extend-exclude = [".slop-dr"]` to the Ruff config itself and says so (`added ".slop-dr" to Ruff's extend-exclude in <file>`); commit that change. When the config already sets `extend-exclude`, or a check entry's `paths` match the file (the repo's own checker may forbid exclude entries), vendor prints a note instead: add `".slop-dr"` by hand unless the repo forbids exclude entries and its Ruff run never reaches `.slop-dr/` |
      | anything else | the tool's own ignore file or exclude setting |
 
      Then run the command again.
