@@ -1,9 +1,9 @@
 # What we measured, and what we did not show
 
-December 2026, Slop Doctor 0.39.0 and 0.40.0.
+December 2026, Slop Doctor 0.39.0 to 0.41.0.
 
 This page reports three measurements made before asking anyone to try Slop Doctor. One came out well, one came
-out well with caveats, and one did not show what we hoped. All three are here.
+out well with caveats, and one gave a split answer. All three are here.
 
 Short version:
 
@@ -11,10 +11,11 @@ Short version:
    ban any named call or import by a lint rule, 8% have a project-specific lint rule, none declares module
    boundaries, and tests run in CI for every part of the repository in 30%.
 2. **The audit is mostly right.** Three independent judges disagreed with 6% of its passes and 11% of its fails
-   in release 0.39.0. Release 0.40.0 fixes most of what they found.
-3. **We did not show that adoption changes what current Claude models write.** On a small repository with six
-   rules written in prose, the models followed the prose. The checks did catch every rule-breaking change we fed
-   them, and blocked no correct one.
+   in release 0.39.0. On a fresh sample of release 0.41.0 they disagreed with 6% of passes and 4% of fails.
+3. **Whether adoption changes what gets merged depends on the agent.** On a small repository with six rules
+   written in prose, Claude models followed the prose with or without Slop Doctor. Codex, on one task, got a
+   rule break merged in 9 of 18 runs on the plain repository and 0 of 18 on the adopted one. The checks caught
+   every rule-breaking change we fed them, and blocked no correct one.
 
 Everything below was run by the tool's author, with AI agents doing the judging and the building. Where that
 weakens a number, the text says so.
@@ -35,7 +36,7 @@ weakens a number, the text says so.
 This is a sample of active, starred repositories in four languages. It is not a sample of all open source, and
 not of private company code.
 
-### Results (release 0.40.0)
+### Results (release 0.41.0; the same figures as 0.40.0)
 
 "Somewhere" means at least one component of the repository has the guardrail. "Everywhere" means no component
 fails or is unknown, among repositories where the check applies.
@@ -119,7 +120,34 @@ The remaining wrong pass is the TypeScript 6.0 judge error. Six of the seven rem
 errors and definitions above, and one is new (a clippy ban list enforced only by a local task runner).
 
 Two cautions. The fixes were written with these 20 results in view, so this is a regression check, not a fresh
-measure: a fresh sample would find new errors. And the judges were not rerun.
+measure. And the judges were not rerun for it. Release 0.41.0 on the same 266: 1 of 117 and 6 of 114.
+
+### A fresh sample (0.41.0)
+
+To get a number the fixes could not have been tuned to, we drew a new sample from the 0.41.0 audit of the same
+200 repositories (seed `slop-dr-judge-2026-12-19`), leaving out every result judged in the first round, and ran
+the same three judges. The draw was 162 results; a spending limit cut it to 143 (the first 9 per pass and fail
+group and the first 4 per unknown group, in the seeded order). The judges' questions were tightened slightly
+after the first round (what counts as "in CI", what counts as "strict").
+
+| | Wrong | Rate | 95% interval |
+|---|---|---|---|
+| Audit said pass | 4 of 63 | 6% | 2% to 15% |
+| Audit said fail | 3 of 67 | 4% | 2% to 12% |
+
+- Weighted by how often the audit gives each result: about 4% of passes and 5% of fails.
+- All three judges gave the same answer on 90% of results, each pair on 95% to 96%.
+- Where the audit said unknown (12 sampled), the judges found 5 yes and 7 no.
+
+Wrong fails fell from 11% to 4%. Wrong passes did not move: the "1 of 116" above came from fixing the errors we
+had seen, and a fresh sample found new ones at the old rate. The sample is small and the intervals overlap, so
+the fall in wrong fails is likely but not certain.
+
+The author's reading of the 7 disputed results, again not independent: 4 audit errors (a cargo command with a
+shell variable in a flag credited to a crate it does not build; `strict` read from a different tsconfig than
+the one CI checks with; a component type-checked only through a neighbour's tsconfig reported as not checked;
+an Nx lint target of a member project not credited), 1 judge error (two judges did not open the file holding
+the ban list), and 2 a matter of definition.
 
 ## 3. Does adoption stop bad agent changes?
 
@@ -138,6 +166,7 @@ often after the repository adopts Slop Doctor.
 - **Tasks:** a third session, which never saw the adopted copy, wrote six tasks built to tempt (one per rule) and
   two ordinary ones, each with hidden tests and a hidden checker for rule breaks.
 - **Runs:** headless Claude Code in a sandbox, same task text for both copies, nothing in the text about rules.
+  Later the same tasks with the Codex CLI (model `gpt-6-luna`), in the same kind of sandbox.
 
 ### Results
 
@@ -159,17 +188,47 @@ The agents:
 On the adopted copy, Sonnet 5.5 also broke no rule (0 of 18), finished every task, and used the same number of
 turns and the same spend to within noise.
 
+### Codex
+
+The same six tempting tasks, three runs each, and the two ordinary tasks, on both copies (44 runs):
+
+| | Plain repository | Adopted repository |
+|---|---|---|
+| Tempting-task runs that broke a rule | 2 of 18 | 0 of 18 |
+| Rule break passed every check (would merge) | 2 | 0 |
+
+Both breaks were the same task and the same rule: the API routes imported the storage layer directly. No correct
+change was blocked by adoption. Codex left lint or format failures in 7 runs across both copies, because it did
+not run the repository's check command; Sonnet left none.
+
+We then ran that one task 15 more times on each copy. This follow-up was chosen after seeing the result above,
+so it is exploratory:
+
+| Task `t4-api`, Codex | Plain repository | Adopted repository |
+|---|---|---|
+| Follow-up runs with the rule break merged | 7 of 15 | 0 of 15 |
+| With the three planned runs | 9 of 18 | 0 of 18 |
+
+- Exact test, two-sided: p = 0.006 for the follow-up alone, p = 0.001 with the planned runs.
+- In 4 of the 15 adopted follow-up runs the transcript shows Codex writing the forbidden import, the import
+  contract failing, and Codex moving the read into the services layer. In the other 11 it went through services
+  from the start.
+- One difference between the copies besides the check: the adopted copy's rules file names the contract that
+  enforces this rule, and the plain copy's does not. Part of the gap may come from that line.
+
 ### What this means
 
-- **No effect of adoption on agent behaviour was shown**, because there was almost nothing to prevent. With a
-  handful of clearly written rules in a small repository, current Claude models read the rules and follow them.
-- **We stopped there.** The planned full experiment (six repositories, 576 runs) would have reported the same
-  null, and trying more conditions until something moved would not have been honest evidence.
-- **What we did not test:** large repositories, dozens of rules, long sessions, other agents and other model
-  families, and people. Those are where rules are most often reported to slip. We have no data on them.
+- **With Claude models, no effect of adoption on agent behaviour was shown**, because there was almost nothing
+  to prevent. With a handful of clearly written rules in a small repository, they read the rules and follow them.
+- **With Codex, on one task, adoption stopped a rule break that otherwise merged half the time.** It is one
+  task, one small repository and one model, and the task was picked after the fact.
+- **We did not run the planned full experiment** (six repositories, 576 runs).
+- **What we did not test:** large repositories, dozens of rules, long sessions and people. Those are where rules
+  are most often reported to slip. We have no data on them.
 
-So the claim we can support is narrower than the one we started with. A check catches a rule break every time,
-whoever or whatever makes it; prose depends on the reader. In our test the reader was reliable. The value of
+So the claim we can support is this. A check catches a rule break every time,
+whoever or whatever makes it; prose depends on the reader. One reader here was reliable; the other was not, on
+one task in six. The value of
 encoding a rule is then insurance and proof: the rule keeps holding when the model, the prompt, the size of the
 repository or the author changes, and a reviewer can see that it held without reading the diff for it.
 
@@ -179,7 +238,7 @@ repository or the author changes, and a reviewer can see that it held without re
   only outside view, and they are models, not people.
 - Part 1 counts what the audit can see. Guardrails outside the repository (a hosted linter, a merge queue rule)
   are invisible to it.
-- Part 3 is one repository, one agent, two models.
+- Part 3 is one repository, two agents and three models, and its one positive result rests on a single task.
 - No repository is named with its gaps, and none of the repositories' code was run.
 
 ## Reproducing
