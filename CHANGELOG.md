@@ -6,6 +6,41 @@ while the version is below 1.0, a minor version may change behaviour.
 When the vendored scripts change, target repos should re-run `slopdr vendor`. Entries that
 require this say so.
 
+## 0.42.0
+
+Fixes from a fresh, independently judged sample of the 0.41.0 audit (143 results the earlier fixes never saw).
+Re-scored on the same stored verdicts, which the fixes were written against, so this is a regression check, not
+a new measure: on that sample wrong passes go from 4 of 63 to 2 of 61 and wrong fails stay at 3; on the first
+round's 266 results nothing changes (1 wrong pass, 6 wrong fails).
+
+- **Rust.** A cargo `--manifest-path` (or `-C`) under a shell variable no longer reaches every crate when a `-p`
+  names one: it reaches the named crates only, and a Windows `--manifest-path .\app\Cargo.toml` reaches that crate
+  only, not the repo root's. A crate such a run passed before can now fail.
+- **TypeScript strict follows the project CI type-checks.** When a CI command, or a package script CI runs, names a
+  project (`tsc -p <config>`, `tsc --project`, `tsc -b <config>`), strict is judged on that config (with what it
+  extends) for the files it checks, not on the nearest `tsconfig.json`. With several, every one must be strict.
+  A pass becomes a fail where CI checks with a config that turns strict off (a `tsconfig.typecheck.json` with
+  `"strict": false` beside a strict `tsconfig.json`); a new way to pass where the nearest config is not strict and
+  the one CI names is.
+- **A tsconfig.json elsewhere can configure tsc for a component.** A `tsconfig.json` outside a path root's
+  ancestry whose `include` or `files` (relative to it) reach some of that root's files (a sibling app's
+  `../../shared`) now counts for that root, judged like the nearest one. A new way to pass
+  `l2.typechecker_configured`. Every root still needs one; files a program pulls in only by import are not followed.
+
+New ways to pass, each a place a wrong pass could come from:
+
+- `l2.typechecker_strict` passes where the nearest `tsconfig.json` is not strict but the config CI type-checks
+  with is.
+- `l2.typechecker_configured` passes on a `tsconfig.json` outside the component's folders whose `include` or
+  `files` reach its files.
+
+Known wrong results in this release:
+
+- A component type-checked only because another program imports its files still fails
+  `l2.typechecker_configured`: imports are not followed.
+- A cargo run under a shell-variable `--manifest-path` with `-p` still credits the named crates even when the
+  variable points at another checkout (a base commit).
+
 ## 0.41.0
 
 Slop Doctor now works from Codex and opencode as well as Claude Code, and this release clears most of the wrong

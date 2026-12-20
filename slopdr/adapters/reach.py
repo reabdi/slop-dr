@@ -246,6 +246,8 @@ def command_reaches(cmd: str, cwd: str | None, token: str, owned: list[str], fil
     if cwd and "$" in cwd:
         return any(_under(f, k) for k in [known_dir(cwd)] for f in owned)
     if token.startswith(("cargo ", "cross ")) and (repo := _repo_of(files)) is not None:  # cross: cargo's CLI
+        # a Windows step's `--manifest-path .\app\Cargo.toml`: its backslashes separate the path
+        cmd = re.sub(r"(?<=--manifest-path[= ])\S+", lambda m: m[0].replace("\\", "/"), cmd)
         views = [view for seg in segments(cmd) if (view := tool_at(seg, token)) is not None]
         got = [_cargo_reaches(repo, list(view), cwd, token, owned, files) for view in views]
         if got and None not in got:  # None: no manifest read, judged by the working directory below
@@ -409,6 +411,7 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
     base, names, exclude, everything, i = posixpath.normpath(cwd or "."), [], [], False, len(token.split())
     token = token.replace("cargo hack ", "cargo ", 1)
     manifest, picked, no_deps, all_features, no_default, features = None, set(), False, False, False, []
+    unknown = False
     while i < len(view):
         flag, eq, value = view[i].partition("=")
         i += 1
@@ -426,6 +429,12 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
                 flag, value, eq = "-p", flag[2:], "="
             if not eq:
                 value, i = (view[i] if i < len(view) else ""), i + 1
+            if "$" in value and flag in ("--manifest-path", "-C"):
+                # under a variable (this repo, or a base commit checked out elsewhere): where is unknown, so a
+                # `-p` still names the crates (read in the repo's own workspace); without one, every crate.
+                # ponytail: `-p` credits the named crates here even when the variable points outside the repo
+                unknown = True
+                continue
             if "$" in value:
                 return True
             if flag == "--manifest-path":
@@ -438,7 +447,9 @@ def _cargo_reaches(repo: Path, view: list[str], cwd: str | None, token: str, own
                 exclude.append(value)
             elif flag in ("--features", "-F"):  # `a,b` or `"a b"`, repeatable
                 features += [f for f in re.split(r"[,\s]+", value) if f]
-    data = _per_list(_CARGO, files, lambda: {f: _toml(repo, f) or {} for f in _listed(files)
+    if unknown and not names:
+        return True
+    data =_per_list(_CARGO, files, lambda: {f: _toml(repo, f) or {} for f in _listed(files)
                                              if posixpath.basename(f) == "Cargo.toml"})
     dir_of = {posixpath.dirname(f) or ".": f for f in data}
     if manifest is None:  # cargo looks for Cargo.toml where it runs, then upward

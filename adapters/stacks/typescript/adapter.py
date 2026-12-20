@@ -17,6 +17,7 @@ from slopdr.adapters import (_glob_free, _members, ancestors, ast_grep_rules, ba
 from slopdr.adapters import command_words, words_of  # the prefilter in facts
 from slopdr.adapters import _listed, _under, filtered_away, known_dir  # scope before credit
 from slopdr.adapters import _dirs  # once per file list
+from slopdr.adapters import _view_targets  # the projects a tsc command line names
 from slopdr.adapters import turbo_skips_root  # turbo runs a root script only as `//#task`
 from slopdr.adapters import JS_TEST_FILE
 from slopdr.adapters import NEXT_CONFIGS, _next_build
@@ -2415,6 +2416,14 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         tsconfigs = [t if t and ts_reaches(repo, t, listed, under(r), base_of) else next(
             (c for c in named_tc if (got := type_checked(c, r)) and ts_reaches(repo, c, listed, got, base_of)), t)
             for r, t in zip(roots, tsconfigs)]
+    # A tsconfig.json outside the root's ancestry whose `include`/`files` reach up into it (a sibling app's
+    # `../../vite.config.ts`) configures tsc for the files it checks, judged like the nearest one: some of the root's
+    # files. ponytail: patterns only; a file the program pulls in by an import is not followed
+    if not all(tsconfigs):
+        others = [f for f in files if PurePosixPath(f).name == "tsconfig.json" and "node_modules" not in f
+                  and ".." in _read_text(Path(repo) / f)]
+        tsconfigs = [t or next((c for c in others if ts_reaches(repo, c, listed, under(r), base_of, refs=False,
+                                                                checked=True)), None) for r, t in zip(roots, tsconfigs)]
     tsconfig = next((t for t in tsconfigs if t), None)
     bare = [r for r, t in zip(roots, tsconfigs) if not t]
     # read by adapters.standard_checks like a scope miss: tsc counts for none of the component then
@@ -2443,21 +2452,25 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         tc_miss = (f"tsc is configured in {t}, but its project (files, include and exclude after extends; .js "
                    f"files only with allowJs or checkJs) checks none of {where}"
                    + (f" but {few}" if few else ""))
-    strict, strict_detail, strict_unknown, strict_source = bool(tsconfig) and not bare, None, None, None
-    # A root no project checks does not
-    # veto strict for the roots that are checked
-    judged = [(r, t) for r, t in zip(roots, tsconfigs) if strict]
-    checked = [(r, t) for r, t in judged if ts_reaches(repo, t, listed, under(r), base_of)] if len(judged) > 1 else judged
-    for r, t in checked or judged:
-        ok, why = strict_at(t, r)
-        strict_source = strict_source or (why if ok else None)  # strict by a default the config leaves on
-        if ok is None:  # unknown, unless another root is plainly not strict
-            strict_unknown = strict_unknown or why
-        elif not ok:
-            strict, strict_detail, strict_unknown = False, why or (
-                f"tsc strict mode is off in {t}" if len(set(tsconfigs)) > 1 else None), None
-            break
-    strict = strict and not strict_unknown
+    def judge_strict(judged: list[tuple[str, str]], named=()) -> tuple[bool, str | None, str | None, str | None]:
+        """(strict, detail, unknown, source) over (root, tsconfig) pairs: strict only when every one is. named: the
+        configs CI type-checks with, named in the detail when off."""
+        strict_unknown = strict_source = None
+        # A root no project checks does not
+        # veto strict for the roots that are checked
+        checked = [(r, t) for r, t in judged if ts_reaches(repo, t, listed, under(r), base_of)] if len(judged) > 1 else judged
+        for r, t in checked or judged:
+            ok, why = strict_at(t, r)
+            strict_source = strict_source or (why if ok else None)  # strict by a default the config leaves on
+            if ok is None:  # unknown, unless another root is plainly not strict
+                strict_unknown = strict_unknown or why
+            elif not ok:
+                return False, why or (f"tsc strict mode is off in {t}, the project CI type-checks with" if t in named
+                                      else f"tsc strict mode is off in {t}" if len(set(tsconfigs)) > 1 else None), \
+                    None, strict_source
+        return bool(judged) and not strict_unknown, None, strict_unknown, strict_source
+    strict, strict_detail, strict_unknown, strict_source = judge_strict(
+        list(zip(roots, tsconfigs)) if tsconfig and not bare else [])
     # No committed tsconfig, and a .gitignore at or above the root ignores tsconfig
     # files: CI's tsc reads one generated at install (copied from a template), whose strict cannot be read
     ignored_tc = None if tsconfig else next((g for d in dirs if (g := in_dir(d, ".gitignore")) in listed and any(
@@ -2885,6 +2898,19 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     for e in sorted(seen, key=str):
         unknown_ci += edges[e][1]
         followed += edges[e][2]
+
+    # The project a CI type check names (`tsc -p <config>`, `tsc -b <config>`, in a CI command or a package script
+    # CI runs) is what strict is judged on for the root files it checks, not the nearest tsconfig.json (a
+    # tsconfig.typecheck.json that extends it and turns strict off); with several, every one that checks them
+    ci_named = list(dict.fromkeys(
+        c for _, body, at in list(ci) + ci_scripts for seg in segments(body) for t in TSC_LIKE
+        if (view := tool_at(seg, t)) and (got := _view_targets(view, posixpath.normpath(at or "."), t, files))
+        for c in got[1] if c in listed))
+    by_root = {r: [c for c in ci_named if (got := type_checked(c, r)) and ts_reaches(repo, c, listed, got, base_of)]
+               for r in roots}
+    if tsconfig and not bare and any(by_root.values()):
+        strict, strict_detail, strict_unknown, strict_source = judge_strict(
+            [(r, c) for r, t in zip(roots, tsconfigs) for c in by_root[r] or [t]], ci_named)
 
     # typescript-strict-plugin (its tsconfig `plugins` entry, `paths` relative to the tsconfig,
     # none = every file) checks its files in strict mode when CI runs `tsc-strict`; a file with `@ts-strict-ignore`

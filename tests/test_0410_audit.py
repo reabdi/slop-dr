@@ -126,5 +126,20 @@ class ScriptArgsTest(unittest.TestCase):
         self.assertEqual(self.follow("npm run test --silent"), [("vitest run", None)])
 
 
+class VariableManifestPathTest(unittest.TestCase):
+    """0.42: `--manifest-path "$BASE_DIR/Cargo.toml"` is an unknown place, but a `-p` still limits the build to
+    the crate it names; without one the variable may be this repo, so every crate is reached. A Windows step's
+    backslashed manifest path names its crate."""
+
+    def test_a_package_limits_a_manifest_under_a_variable(self):
+        for cmd, want in (('cargo build --manifest-path "$BASE_DIR/Cargo.toml" -p cli', ("fail", "pass")),
+                          ("cargo check -C $DIR -p cli", ("fail", "pass")),
+                          ("cargo build --manifest-path .\\cli\\Cargo.toml", ("fail", "pass")),
+                          ('cargo build --manifest-path "$BASE_DIR/Cargo.toml"', ("pass", "pass"))):
+            got = run({**WS, ".github/workflows/ci.yml": wf(cmd)}, WS_COMPS)
+            self.assertEqual(tuple(checks_of(got, n)["l2.typechecker_in_ci"]["result"] for n in ("core", "cli")),
+                             want, cmd)
+
+
 if __name__ == "__main__":
     unittest.main()
