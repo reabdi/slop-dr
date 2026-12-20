@@ -153,6 +153,13 @@ def apply(repo: Path, listed: set[str], result: dict) -> tuple[list[dict], list[
             twin["hunt"] = twin.get("hunt", []) + e["evidence"]
             records.append({"entry": i + 1, "claim": claim, "status": "merged", "why": twin["headline"]})
             continue
+        if moved := _changed_since(repo, [m[1] for x in e["evidence"] for h in config.hops(x)
+                                          if (m := config.EVIDENCE.match(h))]):
+            # its snippets still exist, but the change may have fixed it: shown with a warning, never leading
+            what = ", ".join(dict.fromkeys(moved))
+            f["text"] += f"; {what} changed after the hunt recorded this: re-check it, then update {HUNT_FILE}"
+            f["headline"] = f["headline"].replace("(from the hunt)", "(from the hunt; re-check)")
+            f["informational"] = True
         new.append(f)
         records.append({"entry": i + 1, "claim": claim, "status": "shown"})
     if not new:
@@ -160,6 +167,24 @@ def apply(repo: Path, listed: set[str], result: dict) -> tuple[list[dict], list[
     tail = [f for f in found if f["kind"] == "security_scans"]  # named last, as findings.collect leaves it
     code = {c["name"]: c.get("code_files", 0) for c in result["components"]}
     return findings.rank([f for f in found if f["kind"] != "security_scans"] + new, code) + tail, records
+
+
+def _changed_since(repo: Path, cited: list[str]) -> list[str]:
+    """The cited files changed after the hunt file was last committed: committed later, or edited and not yet
+    committed. None while the hunt file itself is uncommitted (that hunt is the fresh one) or outside git."""
+    from slopdr.gitstats import _git
+    status = _git(repo, "status", "--porcelain", "--", HUNT_FILE, *cited)
+    if status.returncode != 0:
+        return []
+    dirty = {line[3:].split(" -> ")[-1].strip('"') for line in status.stdout.splitlines()}
+    if HUNT_FILE in dirty:
+        return []
+
+    def when(p: str) -> int:
+        out = _git(repo, "log", "-1", "--format=%ct", "--", p).stdout.strip()
+        return int(out) if out.isdigit() else 0
+    hunted = when(HUNT_FILE)
+    return [p for p in cited if hunted and (p in dirty or when(p) > hunted)]
 
 
 LEAD_FILE = ".slop-dr/lead.json"
@@ -229,7 +254,8 @@ def _matched(result: dict, items: list[tuple[str, dict]]) -> list[tuple[dict, tu
 def lead_picks(result: dict, items: list[tuple[str, dict]]) -> list[tuple[str, dict]]:
     """The (kind, item) pairs of the report's ranked list the agent picked to lead, in its order; formatting hooks
     never lead (findings.cosmetic)."""
-    return [hit for _, hit in _matched(result, items) if hit and not findings.cosmetic(hit[1])]
+    return [hit for _, hit in _matched(result, items) if hit and not findings.cosmetic(hit[1])
+            and not (hit[1].get("kind") == "hunt" and hit[1].get("informational"))]
 
 
 def lead_not_shown(result: dict, items: list[tuple[str, dict]]) -> list[str]:

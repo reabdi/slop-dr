@@ -1514,7 +1514,9 @@ golangci-lint, or by the component's main language clippy, ShellCheck, detekt or
 lines`), when the lint config already quotes every name it bans, or when a check script CI runs (named for check, lint,
 verify, guard, enforce or test) or a test file named for rules, conventions, guards, bans, boundaries or architecture
 quotes every code span it names that reads as code (four characters or more: `response_model`, not `value`). A ban of an import or a global it names says `the repo breaks it now: N files (...)` or `nothing in
-the repo breaks it yet`, from a search of the stack's source (none over 3000 files). `## Already enforced here`
+the repo breaks it yet`, from a search of the stack's source (none over 3000 files). A rule against a dotted call (`Never call
+`sqlite3.connect`` or `No `fmt.Println` outside `cmd/``) counts the files that call it now, in Python, TypeScript
+or Go source; a folder the rule exempts (`outside`, `except`, `only in` a backquoted folder) is not counted. `## Already enforced here`
 leaves out an import guard whose file belongs to a component that fails `l1.boundaries_declared`.
 
 `prose_rule` quotes the whole sentence that holds the rule word, from its list item or paragraph
@@ -1571,7 +1573,10 @@ under `## Hunt entries not shown`. A valid entry is a `hunt` finding ranked in t
 group 1, e in group 2, f to h in group 4 (group 2 when certain and about 10 or more), i and j last and never first.
 It ends `(from the hunt: <confidence>, effort <effort>)`, can be `Worth doing first (<effort>)`, and is merged into
 a computed finding of the same group that cites the same file within 3 lines (`; also from the hunt: <claim>`). A dry
-run, which writes nothing, holds no entries and says so in the line above `Not shown:`. Known limit: the hunt is the
+run, which writes nothing, holds no entries and says so in the line above `Not shown:`. An entry citing a file
+that changed after `.slop-dr/hunt.json` was last committed (committed later, or edited and not yet committed) may
+be fixed: it reads `(from the hunt; re-check)`, ranks last and never leads, even when `lead.json` picks it; a hunt
+file not yet committed is taken as fresh. Known limit: the hunt is the
 agent's reading, so its quality is the model's; the audit checks that the evidence exists, not that the claim is
 right. Hunt entries never change a check or a level.
 

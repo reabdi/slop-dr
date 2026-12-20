@@ -354,5 +354,33 @@ class DepguardNoRulesTest(unittest.TestCase):
         self.assertFalse([f for f in r["findings"] if "with no rules" in f["text"]])
 
 
+class GoCallCountTest(unittest.TestCase):
+    """"No `fmt.Println` outside `cmd/`": the prose-rule finding counts the Go files that call it outside cmd/."""
+
+    def test_calls_outside_the_exempt_folder_are_counted(self):
+        r = dry(go_repo(**{"AGENTS.md": "# Rules\n\n- No `fmt.Println` outside `cmd/`; library code logs with slog.\n",
+                           "cmd/shelf/main.go": 'package main\n\nimport "fmt"\n\nfunc main() { fmt.Println("hi") }\n',
+                           "internal/api/stats.go": 'package api\n\nimport "fmt"\n\nfunc S() {\n\tfmt.Println("x")\n}\n'}))
+        got = [f["text"] for f in r["findings"] if f["kind"] == "prose_rule"]
+        self.assertEqual(len(got), 1, got)
+        self.assertIn("1 file calls `fmt.Println` now (internal/api/stats.go:6)", got[0])
+
+
+class HuntRecheckTest(unittest.TestCase):
+    """A hunt entry whose cited file changed after the hunt was committed is shown with a re-check, never leading."""
+
+    def test_a_changed_citation_stops_the_entry_leading(self):
+        from tests.test_0370_h2 import audit_with, entry, report
+        repo, result = audit_with([entry()])
+        self.assertIn("Worth doing first (S, under 30 minutes): app: 3 tests cannot fail", report(repo))
+        ci = repo / ".github/workflows/ci.yml"
+        ci.write_text(ci.read_text() + "      - run: echo more\n")
+        result = audit.run_audit(repo)
+        f = next(f for f in result["findings"] if f["kind"] == "hunt")
+        self.assertIn("(from the hunt; re-check)", f["headline"])
+        self.assertIn(".github/workflows/ci.yml changed after the hunt recorded this", f["text"])
+        self.assertNotIn("Worth doing first (S, under 30 minutes): app: 3 tests cannot fail", report(repo))
+
+
 if __name__ == "__main__":
     unittest.main()

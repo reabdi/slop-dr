@@ -2772,7 +2772,10 @@ def _breaks(repo: Path, files: list[str], f: dict, comps: dict) -> str | None:
 
 
 # a negated rule's dotted call (`Never call \`sqlite3.connect\` directly`): what a plain search can count
-NEGATED_CALL = re.compile(NEG + r"[^.;:`]{0,40}?`([A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)+)(?:\(\))?`", re.IGNORECASE)
+NEGATED_CALL = re.compile(r"(?:" + NEG + r"[^.;:`]{0,40}?|(?:^|[;:]\s*)(?:[-*+]\s+)?\bNo\s+)"
+                          r"`([A-Za-z_][\w]*(?:\.[A-Za-z_]\w*)+)(?:\(\))?`", re.IGNORECASE)
+# a rule that exempts a folder (`No \`fmt.Println\` outside \`cmd/\``): calls under it are no break
+EXEMPT_FOLDER = re.compile(r"\b(?:outside(?:\s+of)?|except(?:\s+in)?|only\s+(?:in|under))\s+`([\w./-]+/)`", re.IGNORECASE)
 
 
 def _negated_calls(sentence: str) -> list[str]:
@@ -2784,7 +2787,7 @@ def _calls_now(repo: Path, files: list[str], f: dict, stack: str) -> str | None:
     source; None when none does or the repo is too large. Said as a count, not as a break: the rule may allow one
     place (the module that wraps the call)."""
     from slopdr.audit import DRAFT_SKIP_DIRS
-    exts = {"python": (".py",), "typescript": JS_SOURCE}.get(stack, (".py", *JS_SOURCE))
+    exts = {"python": (".py",), "typescript": JS_SOURCE, "go": (".go",)}.get(stack, (".py", *JS_SOURCE, ".go"))
     exempt = bool(TESTS_EXEMPT.search(f["text"]))
     pool = [g for g in files if g.endswith(exts) and not DRAFT_SKIP_DIRS & set(g.split("/")[:-1])
             and not (exempt and test_file(g))]
@@ -2797,9 +2800,10 @@ def _calls_now(repo: Path, files: list[str], f: dict, stack: str) -> str | None:
     allowed = tuple(s for s in spans if "/" in s or s.endswith(exts)) + tuple(
         "/" + s.rsplit(".", 1)[0].replace(".", "/") + e for s in spans
         if re.fullmatch(r"\w+(\.\w+)+", s) and s not in f["calls"] for e in exts)
+    folders = tuple(d.lstrip("./") for d in EXEMPT_FOLDER.findall(f.get("_item") or f["text"]))
     hits = []
     for g in pool:
-        if allowed and ("/" + g).endswith(allowed):
+        if allowed and ("/" + g).endswith(allowed) or folders and g.startswith(folders):
             continue
         text = _read(repo, g)
         if (m := rx.search(text)) is not None:
