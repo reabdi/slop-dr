@@ -68,9 +68,17 @@ def changed_files(repo: Path, base: str | None) -> tuple[str, list[str]]:
 
 def tree_hash(repo: Path) -> str:
     """The git tree of the working tree as it is: tracked and untracked-not-ignored files, uncommitted edits
-    included, the evidence folder left out. Built in a temporary index, so the real index is never touched."""
+    included, the evidence folder left out. Built in a temporary index and a temporary object store, so nothing
+    under .git is written: a sandbox that mounts .git read-only (Codex does) can still run it."""
     with tempfile.TemporaryDirectory(prefix="slopdr-index-") as tmp:
-        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+        objects = _git(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+        if objects.returncode != 0:
+            raise ValueError(f"git rev-parse failed: {objects.stderr.decode('utf-8', 'replace').strip()}")
+        real = objects.stdout.decode().strip()
+        alternates = os.pathsep.join(filter(None, [real, os.environ.get("GIT_ALTERNATE_OBJECT_DIRECTORIES")]))
+        (Path(tmp) / "objects").mkdir()
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index"),
+               "GIT_OBJECT_DIRECTORY": str(Path(tmp) / "objects"), "GIT_ALTERNATE_OBJECT_DIRECTORIES": alternates}
         has_head = _git(repo, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").returncode == 0
         # When the evidence folder is not ignored, the exclude keeps it (screenshots, run output) from being hashed
         # into the object store. When it is, naming it at all makes `git add` fail, so it is not named.

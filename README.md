@@ -131,6 +131,10 @@ edited is not shipped for Codex, and `verify-init` still writes its per-componen
 `.claude/skills/`, which Codex does not list as a skill; `$prove` reads that file by path, so the
 flow works.
 
+Codex's default sandbox keeps `.git` read-only and asks before it starts a server. The skills need
+neither to plan or check, but committing the result and launching the app for `prove` or
+`verify-init` need your approval, so run those two in an interactive session.
+
 ## What it changes in your repo
 
 Nothing until you adopt it. Everything it writes is a plain file you review and commit.

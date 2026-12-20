@@ -23,6 +23,16 @@ class TreeHashTest(unittest.TestCase):
         repo = ignored_branch_repo()
         self.assertEqual(prove.tree_hash(repo), git(repo, "rev-parse", "HEAD^{tree}").strip())
 
+    def test_writes_nothing_under_dot_git(self):
+        # a sandbox may mount .git read-only; the hash must not need to store the new blob there
+        repo = ignored_branch_repo()
+        write(repo, {"web/src/panel/new.js": "// not committed anywhere\n"})
+        before = sorted(str(f) for f in (repo / ".git").rglob("*") if f.is_file())
+        with_new = prove.tree_hash(repo)
+        self.assertEqual(sorted(str(f) for f in (repo / ".git").rglob("*") if f.is_file()), before)
+        git(repo, "add", "-A")
+        self.assertEqual(git(repo, "write-tree").strip(), with_new)
+
     def test_includes_uncommitted_and_untracked_but_not_ignored_or_evidence(self):
         repo = ignored_branch_repo()
         clean = prove.tree_hash(repo)

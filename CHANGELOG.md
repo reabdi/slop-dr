@@ -11,6 +11,9 @@ require this say so.
 - **Codex.** The repository now also installs as a Codex CLI plugin (`.codex-plugin/plugin.json`,
   `.agents/plugins/marketplace.json`). The skills are shared; their text no longer assumes Claude Code.
   The reminder hook is Claude Code only.
+- **`prove` no longer writes under `.git`.** The tree hash stored each uncommitted file as a git object, which
+  failed in a sandbox that mounts `.git` read-only (Codex's default). It now uses a temporary object store; the
+  hash is the same.
 
 ## 0.40.0
 
