@@ -327,5 +327,32 @@ class LinterReasonTextTest(unittest.TestCase):
         self.assertEqual(result(r, "lg", "l2.typechecker_in_ci"), ("pass", "the type checker runs in CI (ci.yml: go vet)"))
 
 
+class LocalOnlyRulesTest(unittest.TestCase):
+    """A config only a local `make lint` runs, as a Rust list only a local runner denies: its ban list counts as
+    configured, its custom rules are not credited."""
+
+    def test_ban_list_kept_custom_rules_unknown(self):
+        files = go_repo(**{".golangci.yml": GOLANGCI, "Makefile": MAKEFILE, ".github/workflows/ci.yml": wf("go test ./...")})
+        r = dry(files)
+        self.assertEqual(result(r, "root", "l1.banned_api_list")[0], "pass")
+        got = result(r, "root", "l2.custom_rules_present")
+        self.assertEqual(got[0], "unknown", got)
+        self.assertIn("only a local recipe names it", got[1])
+        files[".github/workflows/ci.yml"] = wf("make lint", "go test ./...")
+        self.assertEqual(result(dry(files), "root", "l2.custom_rules_present")[0], "pass")
+
+
+class DepguardNoRulesTest(unittest.TestCase):
+    """depguard on with no rules in a v2 config flags every non-stdlib import: said, citing its line."""
+
+    def test_finding(self):
+        cfg = 'version: "2"\nlinters:\n  default: none\n  enable:\n    - depguard\n'
+        r = dry(go_repo(**{".golangci.yml": cfg, ".github/workflows/ci.yml": wf("golangci-lint run ./...")}))
+        got = [f for f in r["findings"] if "depguard in .golangci.yml with no rules" in f["text"]]
+        self.assertEqual([f["evidence"] for f in got], [".golangci.yml:5"])
+        r = dry(go_repo(**{".golangci.yml": GOLANGCI, ".github/workflows/ci.yml": wf("golangci-lint run ./...")}))
+        self.assertFalse([f for f in r["findings"] if "with no rules" in f["text"]])
+
+
 if __name__ == "__main__":
     unittest.main()

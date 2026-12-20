@@ -797,6 +797,18 @@ def _inert_linters(repo: Path, files: list[str]) -> list[dict]:
         tests_off = str(m._get(data, "run", "tests")).lower() == "false" or m.excluded(data, "x_test.go")
         dead += [(n, "test files are kept out of linting") for n in TEST_ONLY_LINTERS if n in on and tests_off]
         lines = _read(repo, f).splitlines()
+        if "depguard" in on and str(data.get("version", "1")).strip("'\"") == "2" and not m._get(
+                settings, "depguard", "rules"):
+            # golangci-lint v2's depguard with no rules applies its default list, which allows only the standard
+            # library: every other import is reported
+            at = next((i for i, line in enumerate(lines, 1) if re.search(r"^\s*-?\s*['\"]?depguard['\"]?\s*(?:#.*)?$",
+                                                                      line)), None)
+            out.append({"kind": "inert_linter", "component": None, "components": [],
+                        "text": (f"golangci-lint enables depguard in {f} with no rules: v2 then applies its default "
+                                 "list, which reports every import outside the standard library; add `rules` with "
+                                 "the `deny` entries you mean, or turn depguard off"),
+                        "headline": f"depguard is on in {posixpath.basename(f)} with no rules (flags every non-stdlib import)",
+                        "evidence": f"{f}:{at}" if at else f})
         for name, why in dead:
             at = next((i for i, line in enumerate(lines, 1) if re.search(rf"^\s*-?\s*['\"]?{name}['\"]?\s*(?:#.*)?$",
                                                                       line)), None)

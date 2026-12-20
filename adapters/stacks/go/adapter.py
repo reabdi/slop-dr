@@ -532,6 +532,13 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         unreached = {cid: why for key, cid in (("banned_api", "l1.banned_api_list"), ("custom", "l2.custom_rules_present"),
                                                ("boundary", "l1.boundaries_declared")) if got.get(key)}
         got = {**got, "banned_api": False, "boundary": False, "custom": False}
+    elif got.get("custom") and not golangci_runs and golangci_unrun(repo, tuple(files)):
+        # only a local recipe (a `make lint` CI never calls) runs the config: as for Rust's local-only lists, its ban
+        # list still counts as configured, but its custom rules are not credited, since only that local run enforces them
+        unreached = {"l2.custom_rules_present": (
+            f"{cfg_file} sets custom rules, but no CI command the audit read runs golangci-lint (only a local recipe "
+            "names it); a run the audit cannot read may still lint this component")}
+        got = {**got, "custom": False}
     rule_tests = [] if got.get("boundary") else boundary_tests(repo, mine, module)
     tokens = {"linter": ["ast-grep", "sg scan", "golangci-lint"] + lint_cmds, "typechecker": list(COMPILERS),
               "boundary": ["golangci-lint"] + lint_cmds + ["go test", "gotestsum"] * bool(rule_tests)}
