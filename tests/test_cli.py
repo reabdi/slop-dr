@@ -11,7 +11,7 @@ class CliTest(unittest.TestCase):
     def test_version_command(self):
         out = subprocess.run([sys.executable, "bin/slopdr", "version"], capture_output=True, text=True)
         self.assertEqual(out.returncode, 0)
-        self.assertEqual(out.stdout.strip(), "0.42.0")
+        self.assertEqual(out.stdout.strip(), "0.43.0")
 
     def test_manifest_version_matches(self):
         manifest = json.loads(Path(".claude-plugin/plugin.json").read_text())

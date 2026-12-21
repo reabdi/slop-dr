@@ -6,7 +6,9 @@ while the version is below 1.0, a minor version may change behaviour.
 When the vendored scripts change, target repos should re-run `slopdr vendor`. Entries that
 require this say so.
 
-## Unreleased
+## 0.43.0
+
+Go and Rust audit fixes, most from a re-judging of 48 disputed results by three judges. See Measured below.
 
 - **Go: custom rules run only by a local recipe.** When a golangci-lint config sets custom rules and no CI command
   the audit reads runs golangci-lint (only a local recipe such as a `make lint` names it), its ban list still
@@ -45,7 +47,7 @@ wrong fails; with the Rust changes above, 51 and 101 (17 wrong fails and 1 wrong
 results move to unknown (ratatui's `cargo xtask` crates, atuin's wrapped Buildkite command). The two judged samples
 (266 and 143 results) are unchanged.
 
-On the 300 hand-keyed repos these changes alter no result. Against 0.41.0, 0.42.0's TypeScript strict change moved
+On the 300 hand-keyed repos the Go and hunt changes alter no result. Against 0.41.0, 0.42.0's TypeScript strict change moved
 five keyed results, all `l2.typechecker_strict`: four passes became fails where CI type-checks with a config that
 the key judged strict through another path, and one new wrong pass (a component whose CI-named config is strict
 while the key says the component's own code is not checked strictly). The fresh judged sample improved under the
