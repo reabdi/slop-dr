@@ -6,6 +6,27 @@ while the version is below 1.0, a minor version may change behaviour.
 When the vendored scripts change, target repos should re-run `slopdr vendor`. Entries that
 require this say so.
 
+## Unreleased
+
+- **Go: custom rules run only by a local recipe.** When a golangci-lint config sets custom rules and no CI command
+  the audit reads runs golangci-lint (only a local recipe such as a `make lint` names it), its ban list still
+  counts, as for Rust's local-only lists, but `l2.custom_rules_present` is unknown instead of pass. A pass can
+  become unknown; nothing new passes.
+- **Go: depguard with no rules.** golangci-lint v2 with depguard enabled and no `rules` now gets an inert-linter
+  finding: depguard then applies its default list and reports every import outside the standard library.
+- **Prose rules count Go calls.** A rule banning a dotted call (``No `fmt.Println` outside `cmd/` ``) now counts
+  the Go files that already call it, as for Python and TypeScript, and leaves out a folder the rule exempts. A line
+  that starts with ``No `pkg.Call` `` is read as a ban in every language.
+- **A hunt entry whose cited file changed is re-checked.** When a file a hunt entry cites changed after
+  `.slop-dr/hunt.json` was last committed (committed later, or edited and not committed), the entry reads
+  "(from the hunt; re-check)", names the file, and never leads.
+
+On the 300 hand-keyed repos these changes alter no result. Against 0.41.0, 0.42.0's TypeScript strict change moved
+five keyed results, all `l2.typechecker_strict`: four passes became fails where CI type-checks with a config that
+the key judged strict through another path, and one new wrong pass (a component whose CI-named config is strict
+while the key says the component's own code is not checked strictly). The fresh judged sample improved under the
+same change (one wrong pass fewer), so it stays.
+
 ## 0.42.0
 
 Fixes from a fresh, independently judged sample of the 0.41.0 audit (143 results the earlier fixes never saw).
