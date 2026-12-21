@@ -347,7 +347,7 @@ def standard_checks(component: dict, facts: dict, ci: str, owned: list[str] | No
                 unknowns.setdefault(cid, (why, remedy))
                 forced.add(cid)
     if why := facts.get("strict_unknown"):  # a config base the stack cannot read may set strict itself
-        unknowns.setdefault("l2.typechecker_strict", (why, ("Settle it with a \"declared\" entry backed by in-repo "
+        unknowns.setdefault("l2.typechecker_strict", (why, facts.get("strict_unknown_remedy") or ("Settle it with a \"declared\" entry backed by in-repo "
                                                       "evidence of that base's strict setting (a committed copy of "
                                                       "it, or a sibling config overriding it); with none, leave it "
                                                       "unknown (see /slop-dr:audit).")))
@@ -449,6 +449,13 @@ def standard_checks(component: dict, facts: dict, ci: str, owned: list[str] | No
         # was understood
         if opaque and key not in declared and key not in skips:
             unknowns.setdefault(cid, (opaque_reason(opaque, what), FOLLOW_REMEDY))
+    # a stack whose strict mode is a flag on the CI command (Rust's `-D warnings`): a command the audit cannot read
+    # (a shell function wrapping cargo) that visibly carries the flag may make this component strict
+    flagged = [(wf, cmd) for wf, cmd, _ in opaque if facts.get("strict_flag") and re.search(facts["strict_flag"], cmd)]
+    if flagged and not facts["strict"] and "typechecker" not in declared:
+        unknowns.setdefault("l2.typechecker_strict", (
+            (f"a CI command the audit cannot read passes the strict flag and may compile this component "
+             f"({flagged[0][0]}: {shown(flagged[0][1])})"), FOLLOW_REMEDY))
 
     no_tc = tc_miss or facts.get("typechecker_off") or "no type checker is configured"
     tc_unknown = "typechecker" in unknown and not typechecker

@@ -3153,8 +3153,9 @@ def run_audit(repo: Path, write: bool = True, full: bool = False) -> dict:
         odd = [f for f in owned[comp["name"]] if OTHER_TEST_NAME.search(f) and ASSERTS.search(
             _read_head(repo, f))] if no_tests else []
         no_tests = no_tests and not odd
-        # a Rust crate with no test at all has no suite for CI to run: a fail, whatever CI the audit cannot read
-        untested = gate is None and suite_counts and _rust_untested(repo, owned[comp["name"]])
+        # a Rust crate with no test at all has no suite for CI to run: a fail, whatever CI the audit cannot read,
+        # and even when a CI test run reaches it (a workspace-wide `cargo test` compiles it and runs nothing of it)
+        untested = suite_counts and _rust_untested(repo, owned[comp["name"]])
         host = _binding_host(repo, listed, owned[comp["name"]]) if untested else None
         go_untested = gate is None and suite_counts and not untested and _go_untested(owned[comp["name"]])
         # A script or config component with no test anywhere, where no CI command names its folder or one
@@ -3174,7 +3175,7 @@ def run_audit(repo: Path, write: bool = True, full: bool = False) -> dict:
                        crate=comp["name"], host=host))
                    if host is not None and c.id == "l3.verify_in_ci" and c.result != "pass"
                    else replace(c, result="fail", detail=NO_RUST_TESTS, remedy=RUST_TEST_REMEDY)
-                   if untested and c.id == "l3.verify_in_ci" and c.result != "pass"
+                   if untested and c.id == "l3.verify_in_ci" and (c.result != "pass" or gate is not None and host is None)
                    else replace(c, result="fail", detail=NO_GO_TESTS, remedy=GO_TEST_REMEDY)
                    if go_untested and c.id == "l3.verify_in_ci" and c.result != "pass"
                    else replace(c, result="fail", detail=NO_SCRIPT_TESTS, remedy=SCRIPT_TEST_REMEDY)

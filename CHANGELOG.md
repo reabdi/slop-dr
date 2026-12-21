@@ -20,6 +20,30 @@ require this say so.
 - **A hunt entry whose cited file changed is re-checked.** When a file a hunt entry cites changed after
   `.slop-dr/hunt.json` was last committed (committed later, or edited and not committed), the entry reads
   "(from the hunt; re-check)", names the file, and never leads.
+- **Rust strict: cargo's warnings switch.** `CARGO_BUILD_WARNINGS=deny` on a CI cargo step that reaches a crate (in
+  the command or the workflow's environment), or `[build] warnings = "deny"` in a `.cargo/config.toml` at or above
+  it, now counts as warnings-as-errors, for strict and for making a clippy `disallowed-*` list gate.
+- **Rust strict: unknown where the audit cannot read the flag.** With nothing else deciding, `l2.typechecker_strict`
+  is unknown instead of fail when CI runs the workspace's own `cargo xtask` (a Rust program that may pass
+  `-D warnings`), and when a CI command the audit cannot read visibly passes `-D warnings` or
+  `CARGO_BUILD_WARNINGS=deny` (a shell function wrapping cargo, as in one Buildkite pipeline: the pipeline was
+  already read, its wrapped commands were not).
+- **Rust: a crate with no tests fails `l3.verify_in_ci`** even when a CI test run reaches it (a workspace-wide
+  `cross test`). A pass can become a fail.
+
+New ways to pass, each a place a wrong pass could come from:
+
+- `l2.typechecker_strict` (Rust) passes on `CARGO_BUILD_WARNINGS=deny` in CI or `[build] warnings = "deny"` in a
+  `.cargo/config.toml`.
+- `l1.banned_api_list` and `l2.custom_rules_present` (Rust) pass on a clippy `disallowed-*` list that the same
+  switch makes fail a CI build.
+
+Measured. A re-judging of 48 disputed keyed results by three judges from other model families led to a ruling: 33
+keys written before 0.40.0's Rust strict definition (warnings are errors), or wrong on cargo's package selection,
+now expect fail, and one custom-rules key expects pass. On the ruled keys, 0.42.0 has 52 wrong passes and 118
+wrong fails; with the Rust changes above, 51 and 101 (17 wrong fails and 1 wrong pass gone, none new), and 11
+results move to unknown (ratatui's `cargo xtask` crates, atuin's wrapped Buildkite command). The two judged samples
+(266 and 143 results) are unchanged.
 
 On the 300 hand-keyed repos these changes alter no result. Against 0.41.0, 0.42.0's TypeScript strict change moved
 five keyed results, all `l2.typechecker_strict`: four passes became fails where CI type-checks with a config that

@@ -47,6 +47,8 @@ LAUNCHERS = {"run", "exec", "x", "dlx", "npx", "bunx", "pnpx", "cargo"}
 # a lint denied on the command line: `-D warnings`, `-Dwarnings`, `--deny=warnings`, `-F` (forbid) too
 DENY = r"(?:-D|-F|--deny|--forbid)[\s=]*['\"]?(?:{})(?![\w:])"
 RUSTFLAGS = re.compile(r"(?:CARGO_BUILD_)?RUSTFLAGS\s*[:=]\s*(.*)")
+# cargo's own switch for every warning of the build (`build.warnings`, set in the environment): deny makes them errors
+BUILD_WARNINGS = re.compile(r"\bCARGO_BUILD_WARNINGS\s*[:=]\s*['\"]?deny\b")
 # dylint libraries the workspace names, or a lint crate of the repo's own
 DYLINT = re.compile(r"(?m)^\s*\[workspace\.metadata\.dylint\]|^\s*dylint_linting\s*=")
 
@@ -110,7 +112,10 @@ def _denies(repo: Path, files: list[str], wf: str, seg: str, view: list[str], na
     tail = view[view.index("--") + 1:] if "--" in view and {"clippy", "rustc"} & set(view[1:3]) else []
     if pat.search(" ".join(tail)):
         return True
-    flags = [m[1] for m in RUSTFLAGS.finditer(seg)] + [m[1] for m in RUSTFLAGS.finditer(_workflow_text(repo, files, wf))]
+    text = _workflow_text(repo, files, wf)
+    if "warnings" in names and (BUILD_WARNINGS.search(seg) or BUILD_WARNINGS.search(text)):
+        return True
+    flags = [m[1] for m in RUSTFLAGS.finditer(seg)] + [m[1] for m in RUSTFLAGS.finditer(text)]
     return any(pat.search(f) for f in flags)
 
 
@@ -121,6 +126,10 @@ def _config_denies(repo: Path, listed: set[str], crate: str, names: tuple[str, .
     pat = re.compile(DENY.format("|".join(re.escape(n) for n in names)))
     for d in ancestors(crate):
         for name in (".cargo/config.toml", ".cargo/config"):
+            # `[build] warnings = "deny"`: cargo makes every warning of the build an error
+            if "warnings" in names and in_dir(d, name) in listed and (
+                    (_toml(repo, in_dir(d, name)) or {}).get("build") or {}).get("warnings") == "deny":
+                return in_dir(d, name)
             if in_dir(d, name) in listed and any(pat.search(line) or (
                     "rustflags" in line and re.search(r"['\"]-[DF]['\"]\s*,\s*['\"](?:{})['\"]".format(
                         "|".join(re.escape(n) for n in names)), line))
@@ -259,7 +268,14 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
     strict_ci = next((f"{wf}: {seg}" for wf, seg, _, t in reaching(COMPILERS)
                       if _denies(repo, files, wf, seg, tool_at(seg, t), ("warnings",))), None)
     strict_cfg = next((w for c in mine_crates if (w := _config_denies(repo, listed, c, ("warnings",)))), None)
-    strict_src = strict_cfg or (f"-D warnings in {strict_ci}" if strict_ci else None)
+    strict_src = strict_cfg or (f"warnings denied in {strict_ci}" if strict_ci else None)
+    # a CI `cargo xtask <task>` of the workspace runs the repo's own Rust program, which may pass `-D warnings` to the
+    # cargo it runs: the audit does not read that program, so with nothing else deciding, strict is unknown
+    xtask_ci = None if strict_src else next((
+        f"{wf}: {seg}" for wf, seg, cwd in commands if tool_at(seg, "cargo xtask") is not None
+        and any(posixpath.normpath(cwd or ".") in ancestors(c) for c in mine_crates)
+        and any(in_dir(d, "xtask/Cargo.toml") in listed or re.search(r"(?m)^\s*xtask\s*=", _read(repo, in_dir(d, ".cargo/config.toml")))
+                for c in mine_crates for d in ancestors(c))), None)
 
     # a Tauri build compiles the crate of each tauri.conf.json under where it runs (src-tauri/ of the app); the CI
     # command that leads to one (`npm run build`, whose script runs `tauri build`) is the token
@@ -305,6 +321,12 @@ def facts(repo: Path, files: list[str], component: dict, owned: list[str] | None
         "typechecker": "cargo check" if compiled else None,
         "strict": compiled and strict_src is not None,
         "strict_source": strict_src,
+        # warnings-as-errors is often a flag on the CI command: an unread command that carries it may set it
+        "strict_flag": DENY.format("warnings") + r"|\bCARGO_BUILD_WARNINGS\s*=\s*['\"]?deny\b",
+        "strict_unknown": (f"CI runs the repository's own cargo xtask ({xtask_ci}), whose Rust source the audit does "
+                           "not read; it may build this component with warnings denied") if xtask_ci else None,
+        "strict_unknown_remedy": ("Settle it with a \"declared\" entry citing the xtask source line that passes "
+                                  "`-D warnings` to cargo for this component (see /slop-dr:audit)."),
         "strict_detail": "compiler and clippy warnings do not fail any build of this component: no `-D warnings` on "
                          "a CI cargo step that reaches it, in RUSTFLAGS, in a .cargo/config.toml or as "
                          "`#![deny(warnings)]` in its crate root",
