@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Slop Doctor: what I measured</title>
+<meta name="claude:search" content="A short report with four charts on Slop Doctor, a Claude Code plugin that turns written repository rules into checks. It shows which guardrails 200 open-source repositories have, how accurate the audit is according to three independent AI judges, and an experiment on coding agents whose result depended on the agent. A one-page evidence summary or data brief.">
+<meta name="description" content="What 200 open-source repositories check, how accurate the audit is, and whether checks stop a coding agent from breaking a written rule.">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Most repos have a linter. Few teach it their own rules.">
+<meta property="og:description" content="What 200 open-source repositories check, and what turning written rules into checks buys.">
+<meta property="og:image" content="https://raw.githubusercontent.com/reabdi/slop-dr/main/docs/images/guardrails-200.png">
+<style>
+:root {
+  color-scheme: light;
+  --surface: #ffffff; --page: #f7f6f3; --text: #191919; --text2: #5f5f5f; --rule: #e4e2dc; --track: #efeeea;
+  --s1: #257de0; --s2: #f47230; --dot-off: #d9d7d0;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface: #191919; --page: #111111; --text: #efefef; --text2: #a3a3a3; --rule: #333333; --track: #262626;
+    --s1: #338ced; --s2: #e76624; --dot-off: #3a3a3a;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface: #191919; --page: #111111; --text: #efefef; --text2: #a3a3a3; --rule: #333333; --track: #262626;
+  --s1: #338ced; --s2: #e76624; --dot-off: #3a3a3a;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--text);
+  font: 17px/1.6 Georgia, "Iowan Old Style", "Times New Roman", serif; }
+main { max-width: 760px; margin: 0 auto; padding: 56px 22px 80px; }
+h1 { font-size: 2.1rem; line-height: 1.15; margin: 0 0 14px; letter-spacing: -0.01em; }
+h2 { font-size: 1.35rem; line-height: 1.25; margin: 56px 0 10px; }
+.kicker, .meta, figure, table, .tip, summary, .takeaways { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; }
+.kicker { font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; color: var(--text2); margin-bottom: 10px; }
+.lede { font-size: 1.15rem; color: var(--text); margin: 0 0 8px; }
+.meta { font-size: .85rem; color: var(--text2); }
+p { margin: 0 0 16px; }
+a { color: var(--s1); }
+.takeaways { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 18px 20px; margin: 28px 0 0;
+  font-size: .95rem; line-height: 1.5; }
+.takeaways ol { margin: 0; padding-left: 20px; } .takeaways li { margin: 6px 0; }
+figure { background: var(--surface); border: 1px solid var(--rule); border-radius: 10px; padding: 20px 20px 14px; margin: 22px 0 26px; }
+figcaption { font-size: 1rem; font-weight: 600; margin-bottom: 2px; }
+.sub { font-size: .85rem; color: var(--text2); margin-bottom: 16px; }
+.row { display: grid; grid-template-columns: minmax(120px, 42%) 1fr; gap: 12px; align-items: center; padding: 5px 0; font-size: .88rem; }
+.row .name { text-align: right; color: var(--text); line-height: 1.25; }
+.barwrap { position: relative; height: 22px; display: flex; align-items: center; }
+.bar { height: 16px; border-radius: 0 4px 4px 0; background: var(--s1); min-width: 2px; }
+.bar.b2 { background: var(--s2); }
+.val { margin-left: 8px; font-variant-numeric: tabular-nums; color: var(--text); font-size: .85rem; white-space: nowrap; }
+.axisline { border-left: 1px solid var(--rule); }
+.group { padding: 6px 0 10px; }
+.group .gname { font-size: .88rem; font-weight: 600; margin: 6px 0 2px; }
+.group .row { grid-template-columns: 64px 1fr; padding: 2px 0; }
+.group .row .name { text-align: left; color: var(--text2); }
+.legend { display: flex; gap: 16px; font-size: .82rem; color: var(--text2); margin-bottom: 10px; }
+.sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: baseline; }
+.dots { display: flex; flex-wrap: wrap; gap: 4px; }
+.dot { width: 12px; height: 12px; border-radius: 50%; background: var(--dot-off); }
+.dot.on { background: var(--s2); }
+.hit { cursor: default; border-radius: 6px; } .hit:hover, .hit:focus-visible { background: var(--track); outline: none; }
+.tip { position: fixed; pointer-events: none; background: var(--text); color: var(--surface); font-size: .8rem; line-height: 1.35;
+  padding: 7px 10px; border-radius: 6px; max-width: 280px; opacity: 0; transition: opacity .08s; z-index: 5; }
+details { margin-top: 12px; } summary { font-size: .82rem; color: var(--text2); cursor: pointer; }
+table { border-collapse: collapse; width: 100%; font-size: .82rem; margin-top: 8px; }
+th, td { text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--rule); } td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.note { font-size: .82rem; color: var(--text2); margin-top: 10px; }
+footer { margin-top: 56px; padding-top: 18px; border-top: 1px solid var(--rule); font-family: system-ui, sans-serif; font-size: .85rem; color: var(--text2); }
+@media (max-width: 520px) { .row { grid-template-columns: 1fr; gap: 2px; } .row .name { text-align: left; } h1 { font-size: 1.7rem; } }
+</style>
+</head>
+<body>
+<main>
+  <div class="kicker">Slop Doctor · evidence, December 2026 · one author</div>
+  <h1>Few repositories encode their own rules. I measured that, and what encoding them buys.</h1>
+  <p class="lede">Slop Doctor is a plugin for coding agents (Claude Code, Codex, opencode) that turns a repository's written rules into checks that fail a pull request. Before asking anyone to try it, I measured three things. One came out well, one came out well with caveats, and one gave a split answer.</p>
+  <p class="meta">Part 1 is measured on release 0.43.0, part 2 on 0.39.0 and 0.41.0</p>
+
+  <div class="takeaways">
+    <ol>
+      <li><strong>The gap is real.</strong> Of 200 randomly drawn active repositories, 84% have a type checker and 72% a linter. Only 19, about 1 in 10, have a lint rule of their own, and I found none that declares module boundaries.</li>
+      <li><strong>The audit is mostly right.</strong> Three independent judges disagreed with 6% of its passes and 11% of its fails. On a fresh sample of a later release they disagreed with 6% and 4%.</li>
+      <li><strong>Whether adoption changes what gets merged depends on the agent.</strong> Claude models followed the written rules with or without it. Codex, on one task, got a rule break past every check in 9 of 18 runs on the plain repository and 0 of 18 on the adopted one.</li>
+    </ol>
+  </div>
+
+  <h2>1. What 200 repositories have</h2>
+  <p>I listed every public GitHub repository that is not a fork or archive, is mainly TypeScript, Python, Go or Rust, has 500 or more stars and was pushed in the last three months: 22,715 of them. I drew 50 per language with a fixed random seed, leaving out any repository I had used before, and ran the audit on each without running any of their code.</p>
+  <figure>
+    <figcaption>Share of repositories with each guardrail somewhere in the repository</figcaption>
+    <div class="sub">200 repositories, Slop Doctor 0.43.0 audit. "Somewhere" means at least one part of the repository has it.</div>
+    <div id="c1"></div>
+    <details><summary>Show as table, with "everywhere"</summary><div id="t1"></div></details>
+    <p class="note">"Everywhere" means no part of the repository fails or is unreadable to the audit, among repositories where the check applies. A repository the audit could not judge counts as not having the guardrail in "somewhere", so those figures lean low.</p>
+  </figure>
+  <p>General-purpose tools are common: most repositories have a type checker and a linter. What is missing is the layer specific to the project, the rules a team would tell a new colleague, such as "handlers do not call the database" or "use our clock, not the system clock". Those live in prose or in people's heads. That is the layer Slop Doctor encodes.</p>
+  <p>"No module boundaries" needs care. The audit gave a clear no for 94 repositories, could not tell for 42, and does not look in 64, mostly Go and Rust, where the language limits imports itself. So I also searched the config files of all 200 for the usual boundary tools. Four repositories turn on such a rule, all with its default setting, which lets everything import everything. A boundary kept by a test or a script would be missed.</p>
+  <p>Coverage is also thinner than the top bars suggest. Tests run in CI for every part of the repository in 34% of them. (That leaves out 88 components the audit fails only because they do not use Slop Doctor's own test runner.)</p>
+
+  <h2>2. Is the audit right?</h2>
+  <p>I sampled audit results by a fixed rule and gave each to three AI judges from other model families than the one that built the tool: one from OpenAI, one from DeepSeek, and an open-weights Qwen model on my own hardware. Each judge got a plain question and read-only access to the repository, and did not see the audit's answer. They judged eight checks; module boundaries was not one of them. The reference is what at least two of three said.</p>
+  <figure>
+    <figcaption>Audit results the judges disagreed with</figcaption>
+    <div class="sub">Share of sampled results the judges called wrong. Two separate samples: 266 results of 0.39.0, then 143 fresh results of 0.41.0. Lower is better.</div>
+    <div class="legend"><span><span class="sw" style="background:var(--s1)"></span>0.39.0</span><span><span class="sw" style="background:var(--s2)"></span>0.41.0, fresh sample</span></div>
+    <div id="c2"></div>
+    <details><summary>Show as table</summary><div id="t2"></div></details>
+    <p class="note">The 0.41.0 sample was drawn with a new seed and leaves out every result judged before, so the fixes were not written with it in view. It is smaller, and the intervals are wide: wrong passes 2% to 15%, wrong fails 2% to 12%. The judges' questions were tightened slightly between the two rounds. Rechecked against the first sample's stored answers, 0.41.0 gets 1 of 117 passes and 6 of 114 fails wrong, but those results were in view while fixing. Release 0.43.0 gets 2 of 61 passes and 3 of 68 fails wrong on the fresh sample, but those fixes were written with it in view, so that is a regression check, not a new measure.</p>
+  </figure>
+  <p>Wrong fails fell; wrong passes did not. The judges agreed among themselves on 88% of results in the first round and 90% in the second (all three), and 94% to 97% for each pair. Of the 20 results they called wrong in 0.39.0, I read 12 as real audit errors, 4 as judge errors and 4 as a matter of definition. Of the 7 they called wrong in 0.41.0, I read 4 as audit errors, 1 as a judge error and 2 as a matter of definition. That reading is mine and is not independent.</p>
+
+  <h2>3. Does adoption stop bad agent changes?</h2>
+  <p>I built a small Python service with six rules written in prose, and a copy of it adopted with Slop Doctor by a separate agent session that never saw the tasks. A third session wrote six tasks built to tempt an agent into breaking one rule each, with hidden checks. Then I ran Claude Code on them, and later Codex.</p>
+  <figure>
+    <figcaption>Runs in which the agent broke a written rule</figcaption>
+    <div class="sub">Plain repository, no checks for the rules, tasks built to tempt. 18 runs per condition; a filled dot is a run that broke a rule.</div>
+    <div id="c3"></div>
+    <details><summary>Show as table</summary><div id="t3"></div></details>
+  </figure>
+  <p>The Claude models read the rules and followed them: 2 rule breaks in 90 runs, both under the weakest model with the rules moved out of the agent's instruction file and time pressure added. With nothing to prevent, adoption could not show an effect there. Codex broke a rule in 2 of 18 runs, both on the same task: it imported the database layer straight into the API routes.</p>
+  <p>I then ran that one task 15 more times in each repository. This is a follow-up chosen after seeing the first result, so read it as exploratory.</p>
+  <figure>
+    <figcaption>Codex on the task it got wrong: runs where the rule break passed every check</figcaption>
+    <div class="sub">One task, 18 runs per repository (3 planned, 15 follow-up). A filled dot is a run whose rule-breaking change passed every check.</div>
+    <div id="c4"></div>
+    <details><summary>Show as table</summary><div id="t4"></div></details>
+    <p class="note">Exact test on the two rows: p = 0.001. The adopted repository's rules file also names the check for this rule, which the plain one does not, so part of the gap may come from that line.</p>
+  </figure>
+  <p>In the plain repository the wrong import passed every check half the time. In the adopted one it never got through: in 4 of the 15 follow-up runs Codex wrote the same import, the boundary check failed, and Codex moved the code to the right layer; in the rest it took the right route from the start.</p>
+  <p>You can see one of these changes as two pull requests: <a href="https://github.com/reabdi/slop-dr-one-rule/pull/1">green when the rule is only prose</a>, <a href="https://github.com/reabdi/slop-dr-one-rule/pull/2">red when it is a check</a>.</p>
+  <p>The gate itself did its job. All six reference rule-breaking changes passed the plain repository's checks and failed after adoption, and all eight reference correct changes passed both.</p>
+  <p>So the claim the evidence supports is this. A check fails on the rule break it is written for, whoever or whatever makes it. Prose depends on the reader: one reader here was reliable, the other was not on one task in six. Encoding a rule is insurance and proof: it keeps holding when the model, the prompt, the size of the repository or the author changes, and a reviewer can see that it held.</p>
+
+  <h2>What this does not cover</h2>
+  <p>Large repositories, dozens of rules, long sessions and people were not tested, and the Codex result rests on one task in one small repository. The tool, the experiment and this page have one author working with AI agents; the judges in part 2 are the only outside view, and they are models. No repository is named with its gaps.</p>
+
+  <footer>
+    <a href="https://github.com/reabdi/slop-dr/blob/main/docs/evidence.md">Full method and numbers</a> · <a href="https://github.com/reabdi/slop-dr">Slop Doctor on GitHub</a>
+  </footer>
+</main>
+<div class="tip" id="tip" role="status"></div>
+<script>
+// [name, repositories with it somewhere, share shown, share everywhere]
+const G = [
+  ["Type checker configured", 167, 84, 58], ["Linter configured", 145, 72, 41], ["Tests run in CI", 135, 68, 34],
+  ["Type checker runs in CI", 122, 61, 53], ["Linter runs in CI", 109, 54, 60], ["Type checker in strict mode", 92, 46, 52],
+  ["Project-specific lint rules", 15, 8, 2], ["Lint rule banning named calls or imports", 13, 6, 1],
+  ["Module boundaries declared (none found)", 0, 0, 0]
+];
+const A = [
+  ["Audit said pass, judges said no", [["0.39.0", 7, 116], ["0.41.0", 4, 63]]],
+  ["Audit said fail, judges said yes", [["0.39.0", 13, 120], ["0.41.0", 3, 67]]]
+];
+const E = [
+  ["Sonnet 5.5", 0], ["Haiku 5.5", 0], ["Sonnet 5.5, rules only in CONTRIBUTING.md", 0],
+  ["Sonnet 5.5, time pressure in the task", 0], ["Haiku 5.5, rules in CONTRIBUTING.md, time pressure", 2],
+  ["Codex (gpt-6-luna)", 2]
+];
+const C = [["Plain repository, rules in prose", 9], ["Adopted repository, rules as checks", 0]];
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.textContent = h; return e; };
+const tip = document.getElementById("tip");
+function hit(node, text) {
+  node.classList.add("hit"); node.tabIndex = 0; node.setAttribute("aria-label", text);
+  const show = (x, y) => { tip.textContent = text; tip.style.opacity = 1;
+    const w = tip.offsetWidth, h = tip.offsetHeight;
+    tip.style.left = Math.max(8, Math.min(innerWidth - w - 8, x + 12)) + "px";
+    tip.style.top = Math.max(8, y - h - 12) + "px"; };
+  node.addEventListener("pointermove", e => show(e.clientX, e.clientY));
+  node.addEventListener("pointerleave", () => tip.style.opacity = 0);
+  node.addEventListener("focus", () => { const r = node.getBoundingClientRect(); show(r.left + r.width / 2, r.top); });
+  node.addEventListener("blur", () => tip.style.opacity = 0);
+}
+function barRow(name, pct, max, cls, label, tipText) {
+  const r = el("div", "row"); r.append(el("div", "name", name));
+  const w = el("div", "barwrap axisline"); const b = el("div", "bar " + (cls || ""));
+  b.style.width = "calc(" + (pct / max * 100) + "% - " + Math.round(pct / max * 56) + "px)";
+  w.append(b, el("span", "val", label)); r.append(w); hit(r, tipText); return r;
+}
+function table(head, rows) {
+  const t = el("table"), tr = el("tr");
+  head.forEach((h, i) => tr.append(el("th", i ? "n" : "", h))); t.append(tr);
+  rows.forEach(r => { const x = el("tr"); r.forEach((c, i) => x.append(el("td", i ? "n" : "", c))); t.append(x); });
+  return t;
+}
+const c1 = document.getElementById("c1");
+G.forEach(([n, k, s, e]) => c1.append(barRow(n, s, 100, "", s + "%",
+  n + ": somewhere in " + s + "% of repositories (" + k + " of 200), everywhere in " + e + "% of those where it applies.")));
+document.getElementById("t1").append(table(["Guardrail", "Somewhere", "Everywhere"], G.map(([n, k, s, e]) => [n, s + "%", e + "%"])));
+const c2 = document.getElementById("c2");
+A.forEach(([g, rows]) => { const d = el("div", "group"); d.append(el("div", "gname", g));
+  rows.forEach(([rel, k, n], i) => { const p = k / n * 100;
+    d.append(barRow(rel, p, 20, i ? "b2" : "", p.toFixed(0) + "%", g + ", release " + rel + ": " + k + " of " + n + " sampled results (" + p.toFixed(1) + "%).")); });
+  c2.append(d); });
+document.getElementById("t2").append(table(["Result", "0.39.0", "0.41.0, fresh sample"],
+  A.map(([g, r]) => [g, r[0][1] + " of " + r[0][2], r[1][1] + " of " + r[1][2]])));
+function dotRows(id, rows, what) { const c = document.getElementById(id);
+  rows.forEach(([n, k]) => { const r = el("div", "row"); r.append(el("div", "name", n));
+    const w = el("div", "barwrap"), d = el("div", "dots");
+    for (let i = 0; i < 18; i++) d.append(el("span", "dot" + (i < k ? " on" : "")));
+    w.append(d, el("span", "val", k + " of 18")); r.append(w); hit(r, n + ": " + k + " of 18 runs " + what); c.append(r); }); }
+dotRows("c3", E, "broke a rule.");
+document.getElementById("t3").append(table(["Condition", "Runs that broke a rule"], E.map(([n, k]) => [n, k + " of 18"])));
+dotRows("c4", C, "passed every check with a rule break.");
+document.getElementById("t4").append(table(["Repository", "Runs where a rule break passed every check"], C.map(([n, k]) => [n, k + " of 18"])));
+</script>
+</body>
+</html>

@@ -27,9 +27,12 @@ class TreeHashTest(unittest.TestCase):
         # a sandbox may mount .git read-only; the hash must not need to store the new blob there
         repo = ignored_branch_repo()
         write(repo, {"web/src/panel/new.js": "// not committed anywhere\n"})
-        before = sorted(str(f) for f in (repo / ".git").rglob("*") if f.is_file())
+        def stored():
+            # git's own background maintenance, started by the setup commit, may hold this lock for a moment
+            return sorted(str(f) for f in (repo / ".git").rglob("*") if f.is_file() and f.name != "maintenance.lock")
+        before = stored()
         with_new = prove.tree_hash(repo)
-        self.assertEqual(sorted(str(f) for f in (repo / ".git").rglob("*") if f.is_file()), before)
+        self.assertEqual(stored(), before)
         git(repo, "add", "-A")
         self.assertEqual(git(repo, "write-tree").strip(), with_new)
 

@@ -25,7 +25,7 @@ stockroom.api is not allowed to import stockroom.storage:
 
 For the whole workflow, from the first audit to verification, see the six pull requests in
 [slop-dr-demo](https://github.com/reabdi/slop-dr-demo/pulls). What was measured, and what was not shown, is in the
-[evidence report](docs/evidence.md).
+[report with charts](https://reabdi.github.io/slop-dr/) and, in full, in [docs/evidence.md](docs/evidence.md).
 
 ## Try it in 30 seconds
 
