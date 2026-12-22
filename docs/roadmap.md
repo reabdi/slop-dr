@@ -47,8 +47,6 @@ Intentions, not promises:
 
 - **More evidence from real repositories.** [Field reports](../CONTRIBUTING.md#field-reports)
   from people outside the project are the best test of the audit's accuracy.
-- **A public demo repository**: a small app with known gaps, and pull requests that show
-  audit, encode, and prove on it.
 - **Running the plugin evals** in `evals/`, which are checked for format but not yet run.
 - **An agent-pipeline trial** against a production pipeline with live model calls, not only
   a deterministic stand-in.

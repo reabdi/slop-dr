@@ -7,6 +7,26 @@ Slop Doctor is a plugin for Claude Code, Codex and opencode that finds the guard
 installs them as real lint rules, type checks, and verification steps, so that code written by
 agents needs less line-by-line review.
 
+## See it on one rule
+
+A coding agent made one change that breaks a rule written in `CLAUDE.md`. The same change is open as two
+pull requests:
+
+- [Rule in prose only](https://github.com/reabdi/slop-dr-one-rule/pull/1): every check is green.
+- [Rule as a check](https://github.com/reabdi/slop-dr-one-rule/pull/2): CI fails and says why.
+
+```text
+api/ does not import storage/: go through services/ (use stockroom.services.container)
+so transactions and business rules stay in one place BROKEN
+
+stockroom.api is not allowed to import stockroom.storage:
+-   stockroom.api.routes -> stockroom.storage.db (l.26)
+```
+
+For the whole workflow, from the first audit to verification, see the six pull requests in
+[slop-dr-demo](https://github.com/reabdi/slop-dr-demo/pulls). What was measured, and what was not shown, is in the
+[evidence report](docs/evidence.md).
+
 ## Try it in 30 seconds
 
 The dry run drafts a config in memory, audits the repo, and prints the report. It writes
@@ -232,11 +252,6 @@ a risk tier per change; evidence tied to a git tree) follow two posts by the Cla
 and
 ["How the Claude Code team thinks about verification"](https://claude.dev/blog/how-the-claude-code-team-thinks-about-verification/).
 Slop Doctor is a plugin for Claude Code and is not affiliated with Anthropic.
-
-## Demo
-
-A demo repository is planned: a small app with known gaps, and pull requests that show audit,
-encode, and prove on it, with their evidence.
 
 ## Status and known limits
 
