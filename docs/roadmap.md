@@ -18,7 +18,7 @@ order will follow what real use shows is needed.
   not a fail), lets the agent record a [declaration](configuration.md#declared) with its
   evidence, hunts for gaps, and leads the report with the agent's picks. See
   [audit checks](audit-checks.md).
-- **Stack adapters** for TypeScript, Python, and Go, and a generic adapter for every other
+- **Stack adapters** for TypeScript, Python, Go, and Rust, and a generic adapter for every other
   language (ast-grep rules, plus tools you declare). See [adapters](adapters.md).
 - **Component adapters** for five kinds: `ui`, `agent-pipeline`, `api`, `cli`, and
   `data-model`.
@@ -55,9 +55,9 @@ Intentions, not promises:
 - **Native Windows support.** The suite does not pass on Windows yet; WSL works today.
 - **Ratchet normalizers for Biome and Oxlint.** The audit detects both; the ratchet cannot
   read their output yet.
-- **More stack adapters**, such as Rust, Kotlin, and Swift, which today use the generic adapter.
-- **CI systems other than GitHub Actions.** The audit reads only GitHub Actions and
-  pre-commit.ci; other CI leaves checks `unknown`.
+- **More stack adapters**, such as Kotlin and Swift, which today use the generic adapter.
+- **More CI systems.** The audit reads GitHub Actions, GitLab CI, CircleCI, Buildkite, Woodpecker and
+  pre-commit.ci; any other CI leaves checks `unknown`.
 - **More task runners followed** to the commands they run (`nx affected`, `bazel`, `just`), and
   the scope of a Python tool checked through `make`, `tox`, or a noxfile.
 - **Request stubbing in the UI driver**, so a screen that depends on a backend can be exercised

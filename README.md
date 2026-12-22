@@ -3,7 +3,7 @@
 [![CI](https://github.com/reabdi/slop-dr/actions/workflows/ci.yml/badge.svg)](https://github.com/reabdi/slop-dr/actions/workflows/ci.yml)
 [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue.svg)](LICENSE)
 
-Slop Doctor is a Claude Code plugin that finds the guardrails a repository is missing and
+Slop Doctor is a plugin for Claude Code, Codex and opencode that finds the guardrails a repository is missing and
 installs them as real lint rules, type checks, and verification steps, so that code written by
 agents needs less line-by-line review.
 
@@ -257,7 +257,7 @@ ones, but not yet by people outside the project. See the [roadmap](docs/roadmap.
   (`verify.e2e`); the audit cannot check it. For an agent pipeline it cannot tell at all.
 - "Runs in CI" means a job in a push or pull request workflow runs the tool on that
   component's files; a job with a job-level `if:` counts, marked as conditional. The audit
-  reads only GitHub Actions workflows and pre-commit.ci. It cannot see whether the job passes.
+  reads GitHub Actions, GitLab CI, CircleCI, Buildkite, Woodpecker and pre-commit.ci. It cannot see whether the job passes.
   It follows scripts, `make` recipes, mise tasks, tox environments, and package scripts
   (workspace fan-outs too) to the commands they run, but for a Python component a `make`
   target, `tox`, or a noxfile that names the tool can still credit it without its scope being
@@ -293,7 +293,7 @@ ones, but not yet by people outside the project. See the [roadmap](docs/roadmap.
 | [Writing adapters](docs/adapters.md) | Adding a language stack or a component kind |
 | [Architecture](docs/architecture.md) | How the plugin is put together, for contributors |
 | [Roadmap](docs/roadmap.md) | What is built, what is next, and what is not planned |
-| [Evidence](docs/evidence.md) | What was measured: 200 repositories, audit accuracy by independent judges, and an experiment that showed no effect |
+| [Evidence](docs/evidence.md) | What was measured: 200 repositories, audit accuracy by three AI judges, and an experiment whose result depended on the agent |
 
 ## Contributing
 
