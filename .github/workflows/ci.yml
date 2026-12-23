@@ -32,6 +32,9 @@ jobs:
   other-os:
     # Native Windows is not supported yet (the suite does not pass there); add windows-latest back when it does.
     name: Tests (${{ matrix.os }}, Python 3.11)
+    # Pull requests only: main is fast-forwarded to a commit that already passed here, and a second run
+    # turns main red whenever GitHub has no free macOS machine.
+    if: github.event_name == 'pull_request'
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false

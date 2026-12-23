@@ -78,7 +78,7 @@ claude --plugin-dir /path/to/slop-dr
 then run `/slop-dr:audit` in a scratch repo. Use a throwaway clone, never a repo you care
 about on its main branch.
 
-CI runs the suite on Linux with Python 3.11 to 3.14 and on macOS with Python 3.11, plus the
+CI runs the suite on Linux with Python 3.11 to 3.14 and on macOS with Python 3.11 (pull requests only), plus the
 browser test and the manifest check, on every pull request. Windows is not in CI yet (the suite
 does not pass there natively; use WSL). To run the last two yourself:
 
